@@ -8,19 +8,22 @@ import { fmtDate, todayStr } from "@/lib/dates";
 import { useCanEdit } from "@/lib/access";
 import { useLang } from "@/lib/i18n";
 import { normalizeAssignees } from "@/lib/assignees";
+import { slipDays } from "@/lib/slip";
 import type { TrackEdit } from "@/lib/undo";
 import ComboBox from "./ComboBox";
 import BulkTaskModal from "./BulkTaskModal";
+import { projectState, stateVar } from "@/lib/workState";
+import SlipBadge from "./SlipBadge";
 import TaskNote from "./TaskNote";
 
 // Shared empty selection, so "nothing selected" keeps a stable identity.
 const EMPTY_IDS: Set<number> = new Set();
 
-const STATUS_META: Record<string, { icon: string; color: string }> = {
-  planned: { icon: "○", color: "var(--text-muted)" },
-  active: { icon: "●", color: "var(--status-good)" },
-  "on-hold": { icon: "◐", color: "var(--status-serious)" },
-  done: { icon: "✓", color: "var(--status-good)" },
+const STATUS_ICONS: Record<Project["status"], string> = {
+  planned: "○",
+  active: "●",
+  "on-hold": "◐",
+  done: "✓",
 };
 
 async function api(path: string, method: string, body?: unknown) {
@@ -36,6 +39,8 @@ export default function ProjectPanel({
   people,
   onChanged,
   onEdit,
+  onCopyLink,
+  onHistory,
   onEditTask,
   onDeleted,
   track,
@@ -45,6 +50,8 @@ export default function ProjectPanel({
   people: string[];
   onChanged: () => void;
   onEdit: () => void;
+  onCopyLink: () => void;
+  onHistory: () => void;
   onEditTask: (task: Task) => void;
   onDeleted: () => void;
   track: TrackEdit;
@@ -56,7 +63,6 @@ export default function ProjectPanel({
   const p = project;
   const doneTasks = p.tasks.filter((task) => task.status === "done").length;
   const progress = p.tasks.length ? doneTasks / p.tasks.length : null;
-  const meta = STATUS_META[p.status] ?? STATUS_META.planned;
 
   // add-milestone form
   const [msName, setMsName] = useState("");
@@ -163,6 +169,20 @@ export default function ProjectPanel({
     onChanged();
   }
 
+  // Until its start is confirmed a project's dates are a guess, not a plan.
+  const planOf = (row: { planned_end?: string | null }) =>
+    p.tentative ? null : row.planned_end;
+  const slipped =
+    slipDays(planOf(p), p.end_date) !== 0 ||
+    p.tasks.some((x) => slipDays(planOf(x), x.end_date) !== 0) ||
+    p.milestones.some((m) => slipDays(planOf(m), m.due_date) !== 0);
+
+  async function acceptPlan() {
+    if (!confirm(t("confirmAcceptPlan", { name: p.name }))) return;
+    await api(`/api/projects/${p.id}/plan`, "POST");
+    onChanged();
+  }
+
   async function deleteProject() {
     if (!confirm(t("confirmDelete", { name: p.name }))) return;
     await track(() => api(`/api/projects/${p.id}`, "DELETE"));
@@ -170,19 +190,22 @@ export default function ProjectPanel({
   }
 
   return (
-    <div className="card p-5">
+    <div className="card p-4 sm:p-5">
       {/* header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{p.name}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
             <span>
-              <span style={{ color: meta.color }}>{meta.icon}</span>{" "}
+              <span style={{ color: stateVar(projectState(p, today)) }}>
+                {STATUS_ICONS[p.status]}
+              </span>{" "}
               <span>{t(`status_${p.status}`)}</span>
             </span>
             <span>
               {fmtDate(p.start_date, locale)} → {fmtDate(p.end_date, locale)}
             </span>
+            <SlipBadge planned={planOf(p)} current={p.end_date} />
             {p.responsible && (
               <span>
                 {t("responsiblePrefix")} {p.responsible}
@@ -193,21 +216,34 @@ export default function ProjectPanel({
             <p className="mt-2 max-w-2xl text-sm text-ink-2">{p.description}</p>
           )}
         </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            {!fullyDone && (
-              <button className="btn btn-primary" onClick={completeProject}>
-                ✓ {t("markProjectDone")}
+        <div className="flex flex-wrap gap-2">
+          <button className="btn" onClick={onCopyLink}>
+            {t("copyLink")}
+          </button>
+          {canEdit && (
+            <>
+              {!fullyDone && (
+                <button className="btn btn-primary" onClick={completeProject}>
+                  ✓ {t("markProjectDone")}
+                </button>
+              )}
+              {slipped && (
+                <button className="btn" onClick={acceptPlan}>
+                  {t("acceptPlan")}
+                </button>
+              )}
+              <button className="btn" onClick={onHistory}>
+                {t("historyButton")}
               </button>
-            )}
-            <button className="btn" onClick={onEdit}>
-              {t("edit")}
-            </button>
-            <button className="btn btn-danger" onClick={deleteProject}>
-              {t("delete")}
-            </button>
-          </div>
-        )}
+              <button className="btn" onClick={onEdit}>
+                {t("edit")}
+              </button>
+              <button className="btn btn-danger" onClick={deleteProject}>
+                {t("delete")}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* progress meter */}
@@ -221,13 +257,13 @@ export default function ProjectPanel({
           </div>
           <div
             className="mt-1 h-2 overflow-hidden rounded-full"
-            style={{ background: "var(--meter-track)" }}
+            style={{ background: "var(--state-todo)" }}
           >
             <div
               className="h-full rounded-full"
               style={{
                 width: `${Math.round(progress * 100)}%`,
-                background: "var(--accent)",
+                background: "var(--state-done)",
               }}
             />
           </div>
@@ -236,7 +272,7 @@ export default function ProjectPanel({
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
         {/* milestones */}
-        <section>
+        <section className="min-w-0">
           <h3 className="text-sm font-semibold tracking-wide text-ink-2">
             {t("milestones")}
           </h3>
@@ -246,7 +282,7 @@ export default function ProjectPanel({
               return (
                 <li
                   key={m.id}
-                  className="group flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-[var(--gridline)]/40"
+                  className="group flex items-center gap-2 rounded-lg px-2 py-1.5 sm:gap-3 hover:bg-[var(--gridline)]/40"
                 >
                   <input
                     type="checkbox"
@@ -307,9 +343,10 @@ export default function ProjectPanel({
                     {overdue && "⚠ "}
                     {fmtDate(m.due_date, locale)}
                   </span>
+                  <SlipBadge planned={planOf(m)} current={m.due_date} />
                   {canEdit && (
                     <button
-                      className="invisible text-ink-3 hover:text-[var(--status-critical)] group-hover:visible"
+                      className="text-ink-3 hover:text-[var(--status-critical)] [@media(hover:hover)]:invisible [@media(hover:hover)]:focus-visible:visible [@media(hover:hover)]:group-hover:visible"
                       aria-label={`${t("deleteMilestone")} ${m.name}`}
                       onClick={async () => {
                         await track(() =>
@@ -331,9 +368,9 @@ export default function ProjectPanel({
             )}
           </ul>
           {canEdit && (
-          <form onSubmit={addMilestone} className="mt-2 flex gap-2">
+          <form onSubmit={addMilestone} className="mt-2 flex flex-wrap gap-2">
             <input
-              className="flex-1 text-sm"
+              className="min-w-0 flex-1 basis-48 text-sm"
               placeholder={t("newMilestone")}
               value={msName}
               onChange={(e) => setMsName(e.target.value)}
@@ -352,7 +389,7 @@ export default function ProjectPanel({
         </section>
 
         {/* tasks */}
-        <section>
+        <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold tracking-wide text-ink-2">
               {t("tasks")}
@@ -450,7 +487,7 @@ export default function ProjectPanel({
                   </select>
                   <button
                     type="button"
-                    className={`flex-1 cursor-pointer text-left text-sm hover:underline ${
+                    className={`min-w-0 flex-1 cursor-pointer text-left text-sm hover:underline max-sm:basis-1/3 ${
                       task.status === "done" ? "text-ink-3 line-through" : ""
                     }`}
                     aria-label={canEdit ? `${t("edit")}: ${task.name}` : task.name}
@@ -478,9 +515,10 @@ export default function ProjectPanel({
                       – {task.end_date ? fmtDate(task.end_date, locale) : "…"}
                     </span>
                   )}
+                  <SlipBadge planned={planOf(task)} current={task.end_date} />
                   {canEdit && (
                     <button
-                      className="invisible text-ink-3 hover:text-[var(--status-critical)] group-hover:visible"
+                      className="text-ink-3 hover:text-[var(--status-critical)] [@media(hover:hover)]:invisible [@media(hover:hover)]:focus-visible:visible [@media(hover:hover)]:group-hover:visible"
                       aria-label={`${t("deleteTask")} ${task.name}`}
                       onClick={async () => {
                         await track(() =>
@@ -506,7 +544,7 @@ export default function ProjectPanel({
             )}
           </ul>
           {canEdit && (
-          <form onSubmit={addTask} className="mt-2 grid grid-cols-2 gap-2">
+          <form onSubmit={addTask} className="mt-2 grid gap-2 sm:grid-cols-2">
             {/* preset values follow the UI language */}
             <ComboBox
               className="w-full"
@@ -535,7 +573,7 @@ export default function ProjectPanel({
             <div className="flex gap-2">
               <input
                 type="date"
-                className="w-full text-sm"
+                className="w-full min-w-0 text-sm"
                 aria-label={t("taskEnd")}
                 value={tEnd}
                 onChange={(e) => setTEnd(e.target.value)}

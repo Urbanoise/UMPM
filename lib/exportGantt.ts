@@ -4,10 +4,17 @@
 // holds; exceljs and jspdf are imported on demand so they stay out of the main
 // bundle.
 import type { Milestone, Project, Task, TaskCategory } from "./types";
-import { isStarted, statusLabel } from "./taskStatus";
+import { statusLabel } from "./taskStatus";
 import type { StrKey } from "./i18n";
 import { fmtDate, fmtMonthShort, parseDate, todayStr } from "./dates";
 import { deliverableOf } from "./linked";
+import { tasksByDueDate } from "./workItems";
+import {
+  deliverableState,
+  projectState,
+  taskState,
+  type WorkState,
+} from "./workState";
 
 type T = (key: StrKey, params?: Record<string, string>) => string;
 
@@ -26,21 +33,18 @@ const DAY = 86_400_000;
 
 // Light-theme values from app/globals.css. An export is a document, so it is
 // drawn on white whatever theme the screen is in — keep these in step.
-const SERIES = [
-  "#db4536", "#099c57", "#f2a50a", "#434751",
-  "#2a78d6", "#7d4fc0", "#e87ba4", "#0f9bab",
-];
+const STATE: Record<WorkState, string> = {
+  todo: "#b4b6bb",
+  progress: "#95d6b5",
+  done: "#099c57",
+  overdue: "#db4536",
+};
 const INK = "#24272d";
 const INK_2 = "#434751";
 const MUTED = "#8a8d93";
 const GRID = "#e4e3de";
 const BASELINE = "#c6c5bd";
-const CRITICAL = "#db4536";
-
-// Finished projects go grey, as on the dashboard Gantt.
-function projectColor(p: Project) {
-  return p.status === "done" ? BASELINE : SERIES[((p.color_slot % 8) + 8) % 8];
-}
+const CRITICAL = STATE.overdue;
 
 /** `hex` laid over white at `alpha` — a flat tint, since cells have no opacity. */
 function tint(hex: string, alpha: number) {
@@ -65,19 +69,9 @@ function taskSpan(task: Task): [number, number] {
   return [s, Math.max(e, s)];
 }
 
-/** How far a bar is drawn solid — the same rule the dashboard Gantt uses. */
-function projectSolidUntil(p: Project, todayMs: number) {
-  const s = ms(p.start_date);
-  const e = ms(p.end_date);
-  if (p.tentative === 1) return s;
-  return p.status === "done" ? e + DAY : Math.min(Math.max(todayMs, s), e + DAY);
-}
-
-function taskSolidUntil(task: Task, todayMs: number) {
-  const [s, e] = taskSpan(task);
-  if (task.status === "done") return e + DAY;
-  if (isStarted(task.status)) return Math.min(Math.max(todayMs, s), e + DAY);
-  return s;
+/** An unconfirmed start is drawn faint, as on the dashboard Gantt. */
+function isTentative(p: Project) {
+  return p.tentative === 1 && p.status !== "done";
 }
 
 function taskOverdue(task: Task, today: string) {
@@ -224,7 +218,7 @@ export async function buildXlsx(
       monthStart = i + 1;
     }
     if (day <= todayMs && todayMs < dayEnd(i)) {
-      head2.getCell(col).fill = solid(CRITICAL);
+      head2.getCell(col).fill = solid(INK_2);
       head2.getCell(col).font = { bold: true, color: { argb: argb("#ffffff") } };
     } else if (weekend(day)) {
       head2.getCell(col).fill = solid(tint(GRID, 0.6));
@@ -240,7 +234,7 @@ export async function buildXlsx(
   head1.getCell(1).alignment = { vertical: "middle", horizontal: "left" };
   head2.font = { size: 9, color: { argb: argb(MUTED) } };
 
-  type Bar = { from: number; to: number; solidUntil: number; color: string };
+  type Bar = { from: number; to: number; color: string };
 
   function addRow(opts: {
     name: string;
@@ -276,9 +270,7 @@ export async function buildXlsx(
       const end = dayEnd(i);
       const bar = opts.bar;
       if (bar && day < bar.to && end > bar.from) {
-        // a day counts as elapsed once it is over — or once the whole bar is
-        const elapsed = bar.solidUntil >= bar.to || end <= bar.solidUntil;
-        cell.fill = solid(elapsed ? bar.color : tint(bar.color, 0.32));
+        cell.fill = solid(bar.color);
       } else if (weekend(day)) {
         cell.fill = solid(tint(GRID, 0.35));
       }
@@ -295,7 +287,7 @@ export async function buildXlsx(
   }
 
   for (const p of projects) {
-    const color = projectColor(p);
+    const color = STATE[projectState(p, today)];
     const finished = p.status === "done";
     addRow({
       name: p.name,
@@ -309,8 +301,7 @@ export async function buildXlsx(
       bar: {
         from: ms(p.start_date),
         to: ms(p.end_date) + DAY,
-        solidUntil: projectSolidUntil(p, todayMs),
-        color,
+        color: isTentative(p) ? tint(color, 0.3) : color,
       },
       bold: true,
       muted: finished,
@@ -320,7 +311,7 @@ export async function buildXlsx(
     // A linked task and deliverable are one commitment: with tasks included, the
     // task row carries it, naming the deliverable, with the diamond at its end.
     if (includeTasks)
-      for (const task of p.tasks) {
+      for (const task of tasksByDueDate(p.tasks)) {
         const dated = task.start_date || task.end_date;
         const overdue = taskOverdue(task, today);
         const span = dated ? taskSpan(task) : null;
@@ -342,14 +333,14 @@ export async function buildXlsx(
             ? {
                 from: span[0],
                 to: span[1] + DAY,
-                solidUntil: taskSolidUntil(task, todayMs),
-                color,
+                color: STATE[taskState(task, today)],
               }
             : undefined,
           diamond: deliverable
             ? {
                 at: ms(deliverable.due_date),
-                color: milestoneOverdue(deliverable, today) ? CRITICAL : color,
+                // same state as the bar it sits on, so it needs its own colour
+                color: INK,
               }
             : undefined,
           muted: finished,
@@ -369,7 +360,7 @@ export async function buildXlsx(
         status: m.done ? t("msDone") : overdue ? t("msOverdue") : t("msUpcoming"),
         statusRed: overdue,
         person: null,
-        diamond: { at: ms(m.due_date), color: overdue ? CRITICAL : color },
+        diamond: { at: ms(m.due_date), color: STATE[deliverableState(p, m, today)] },
         muted: finished,
       });
     }
@@ -536,12 +527,11 @@ export async function buildPdf(
     yMid: number,
     h: number,
     color: string,
-    solidUntil: number,
     tentative: boolean
   ) {
     const bx = x(from);
     const bw = Math.max(x(to) - bx, 3);
-    ctx.globalAlpha = tentative ? 0.16 : 0.32;
+    ctx.globalAlpha = tentative ? 0.3 : 1;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect(bx, yMid - h / 2, bw, h, 3);
@@ -553,10 +543,6 @@ export async function buildPdf(
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.setLineDash([]);
-    } else if (solidUntil > from) {
-      ctx.beginPath();
-      ctx.roundRect(bx, yMid - h / 2, Math.max(x(Math.min(solidUntil, to)) - bx, 2), h, 3);
-      ctx.fill();
     }
   }
 
@@ -643,7 +629,6 @@ export async function buildPdf(
 
     for (const { r, y: top } of placed) {
       const p = r.p;
-      const color = projectColor(p);
       const finished = p.status === "done";
       if (r.kind === "project") {
         const yMid = top + ROW_H / 2;
@@ -661,9 +646,8 @@ export async function buildPdf(
           ms(p.end_date) + DAY,
           yMid,
           BAR_H,
-          color,
-          projectSolidUntil(p, todayMs),
-          p.tentative === 1
+          STATE[projectState(p, today)],
+          isTentative(p)
         );
         for (const m of p.milestones) {
           const at = ms(m.due_date) + DAY / 2;
@@ -671,8 +655,8 @@ export async function buildPdf(
             x(at),
             yMid,
             6,
-            m.done ? color : "#ffffff",
-            milestoneOverdue(m, today) ? CRITICAL : color
+            STATE[deliverableState(p, m, today)],
+            "#ffffff"
           );
         }
       } else {
@@ -682,22 +666,15 @@ export async function buildPdf(
         ctx.fillStyle = finished ? MUTED : INK_2;
         ctx.fillText(fit(ctx, task.name, GUTTER - 30), MARGIN + 20, yMid + 3.5);
         const [s, e] = taskSpan(task);
-        bar(s, e + DAY, yMid, TASK_BAR_H, color, taskSolidUntil(task, todayMs), false);
-        if (taskOverdue(task, today)) {
-          ctx.strokeStyle = CRITICAL;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.roundRect(x(s), yMid - TASK_BAR_H / 2, Math.max(x(e + DAY) - x(s), 3), TASK_BAR_H, 3);
-          ctx.stroke();
-        }
+        bar(s, e + DAY, yMid, TASK_BAR_H, STATE[taskState(task, today)], false);
       }
     }
 
     // today
     if (todayMs >= t0 && todayMs <= t1) {
-      line(x(todayMs), axisTop + 4, x(todayMs), bottom, CRITICAL, 1.5);
+      line(x(todayMs), axisTop + 4, x(todayMs), bottom, MUTED, 1.5);
       ctx.font = font(9, 600);
-      ctx.fillStyle = CRITICAL;
+      ctx.fillStyle = MUTED;
       ctx.fillText(t("today"), x(todayMs) + 4, bottom + 11);
     }
 

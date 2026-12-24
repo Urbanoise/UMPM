@@ -7,6 +7,11 @@ export function splitAssignees(value: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
+// The same person is written both ნიკოლოზ and ნიკოლოზი, so the Georgian nominative
+// ending is dropped before names are compared.
+export const nameKey = (name: string) =>
+  name.trim().toLowerCase().replace(/ი$/, "");
+
 // Canonical storage form: trimmed names joined with ", ".
 export function normalizeAssignees(value: string): string {
   return splitAssignees(value).join(", ");

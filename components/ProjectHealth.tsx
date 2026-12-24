@@ -4,15 +4,13 @@ import { ReactNode, useMemo, useRef, useState } from "react";
 import type { Project } from "@/lib/types";
 import { fmtDate, parseDate, todayStr } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
+import { projectState, stateVar } from "@/lib/workState";
+import SlipBadge from "./SlipBadge";
 import { PANEL_IDS } from "./StatTiles";
 
 const DAY = 86_400_000;
 // tasks-done % lagging time-elapsed % by more than this reads as slipping
 const BEHIND_GAP = 0.25;
-
-function seriesVar(slot: number) {
-  return `var(--series-${((slot % 8) + 8) % 8})`;
-}
 
 type Row = {
   project: Project;
@@ -46,7 +44,7 @@ export default function ProjectHealth({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const today = todayStr();
-  const todayMs = parseDate(today).getTime();
+  const todayMs = parseDate(todayStr()).getTime();
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -149,11 +147,11 @@ export default function ProjectHealth({
             <span className="flex h-2.5 w-5 overflow-hidden rounded-sm" aria-hidden>
               <span
                 className="h-full w-1/2"
-                style={{ background: "var(--text-muted)" }}
+                style={{ background: stateVar("done") }}
               />
               <span
                 className="h-full w-1/2"
-                style={{ background: "var(--text-muted)", opacity: 0.25 }}
+                style={{ background: stateVar("progress") }}
               />
             </span>
             {t("legendTasksDone")}
@@ -172,7 +170,6 @@ export default function ProjectHealth({
       <div ref={wrapRef} className="relative mt-3 space-y-1">
         {rows.map((row) => {
           const p = row.project;
-          const color = seriesVar(p.color_slot);
           return (
             <div
               key={p.id}
@@ -195,25 +192,28 @@ export default function ProjectHealth({
                 <span className="truncate text-[16px]">{p.name}</span>
                 {row.behind && (
                   <span
-                    className="shrink-0 rounded px-1 py-px text-[13px] font-semibold text-white"
-                    style={{ background: "var(--status-critical)" }}
+                    className="shrink-0 rounded px-1 py-px text-[13px] font-semibold text-[var(--surface-1)]"
+                    style={{ background: "var(--text-secondary)" }}
                   >
                     {t("behindBadge")}
                   </span>
+                )}
+                {!p.tentative && (
+                  <SlipBadge planned={p.planned_end} current={p.end_date} />
                 )}
               </div>
               <div className="relative h-4 flex-1">
                 {/* track */}
                 <div
                   className="absolute inset-0 rounded-[4px]"
-                  style={{ background: color, opacity: 0.18 }}
+                  style={{ background: stateVar(projectState(p, today)) }}
                 />
                 {/* tasks-done fill */}
                 {row.done !== null && row.done > 0 && (
                   <div
                     className="absolute inset-y-0 left-0 rounded-l-[4px] rounded-r-[4px]"
                     style={{
-                      background: color,
+                      background: stateVar("done"),
                       width: `${row.done * 100}%`,
                     }}
                   />
@@ -249,31 +249,34 @@ export default function ProjectHealth({
       </div>
 
       {/* WCAG table twin */}
-      <table className="sr-only">
-        <caption>{t("healthTitle")}</caption>
-        <thead>
-          <tr>
-            <th>{t("fieldName")}</th>
-            <th>{t("legendTasksDone")}</th>
-            <th>{t("timeElapsed")}</th>
-            <th>{t("fieldEnd")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.project.id}>
-              <td>{row.project.name}</td>
-              <td>
-                {row.tasksTotal
-                  ? `${row.tasksDone}/${row.tasksTotal}`
-                  : "—"}
-              </td>
-              <td>{Math.round(row.elapsed * 100)}%</td>
-              <td>{fmtDate(row.project.end_date, locale)}</td>
+      <div className="sr-only">
+        {/* A table ignores the 1px the class asks for, so its wrapper hides it. */}
+        <table>
+          <caption>{t("healthTitle")}</caption>
+          <thead>
+            <tr>
+              <th>{t("fieldName")}</th>
+              <th>{t("legendTasksDone")}</th>
+              <th>{t("timeElapsed")}</th>
+              <th>{t("fieldEnd")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.project.id}>
+                <td>{row.project.name}</td>
+                <td>
+                  {row.tasksTotal
+                    ? `${row.tasksDone}/${row.tasksTotal}`
+                    : "—"}
+                </td>
+                <td>{Math.round(row.elapsed * 100)}%</td>
+                <td>{fmtDate(row.project.end_date, locale)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

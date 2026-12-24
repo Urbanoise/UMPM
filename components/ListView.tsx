@@ -13,7 +13,7 @@ import { fmtDate, todayStr } from "@/lib/dates";
 import { useCanEdit } from "@/lib/access";
 import { useLang, type StrKey } from "@/lib/i18n";
 import { statusColor, statusLabel, statusOrder } from "@/lib/taskStatus";
-import { seriesVar } from "@/lib/workItems";
+import { itemState, stateVar } from "@/lib/workState";
 import { KindMark } from "./Deadlines";
 import TaskNote from "./TaskNote";
 
@@ -293,11 +293,7 @@ export default function ListView({
                         >
                           <KindMark
                             kind={row.isDeliverable ? "milestone" : "task"}
-                            color={
-                              row.isDeliverable
-                                ? "var(--cal-milestone)"
-                                : "var(--cal-task)"
-                            }
+                            color={stateVar(itemState(row, today))}
                           />
                         </span>
                         <span className="min-w-0">
@@ -321,17 +317,10 @@ export default function ListView({
                     <td className="max-w-48 px-2 py-1.5">
                       <button
                         type="button"
-                        className="flex max-w-full cursor-pointer items-center gap-1.5 text-left text-ink-2 hover:underline"
+                        className="block max-w-full cursor-pointer truncate text-left text-ink-2 hover:underline"
                         onClick={() => onSelect(row.project.id)}
                       >
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-sm"
-                          style={{
-                            background: seriesVar(row.project.color_slot),
-                          }}
-                          aria-hidden
-                        />
-                        <span className="truncate">{row.project.name}</span>
+                        {row.project.name}
                       </button>
                     </td>
                     <td className="px-2 py-1.5 text-ink-2">

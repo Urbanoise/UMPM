@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { syncDeliverablesFromTasks } from "@/lib/queries";
 
 // Bulk edit: apply the same start date, end date and/or assignee to several
@@ -7,7 +8,7 @@ import { syncDeliverablesFromTasks } from "@/lib/queries";
 // Only the keys that are present are written, so the caller can change one
 // field and leave the rest of each task alone; a present-but-empty value
 // clears that field (same convention as PATCH /api/tasks/[id]).
-export async function PATCH(req: Request) {
+async function update(req: Request) {
   const body = await req.json();
   const ids: unknown = body?.ids;
   if (
@@ -56,3 +57,5 @@ export async function PATCH(req: Request) {
   }
   return NextResponse.json({ ok: true, updated: rows.length });
 }
+
+export const PATCH = recorded(update);

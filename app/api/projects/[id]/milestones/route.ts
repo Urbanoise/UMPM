@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { queryOne } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { linkSameNamed, projectExists } from "@/lib/queries";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function POST(req: Request, { params }: Params) {
+async function create(req: Request, { params }: Params) {
   const projectId = Number((await params).id);
   if (!(await projectExists(projectId))) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -23,3 +24,5 @@ export async function POST(req: Request, { params }: Params) {
   await linkSameNamed(projectId, name.trim());
   return NextResponse.json({ id: row!.id }, { status: 201 });
 }
+
+export const POST = recorded(create);

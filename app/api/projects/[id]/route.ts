@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
-import { projectExists } from "@/lib/queries";
+import { query, queryOne } from "@/lib/db";
+import { recorded } from "@/lib/history";
+import { acceptDatesAsPlan } from "@/lib/queries";
 import { PROJECT_STATUSES } from "@/lib/types";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function PATCH(req: Request, { params }: Params) {
+async function update(req: Request, { params }: Params) {
   const id = Number((await params).id);
-  if (!(await projectExists(id))) {
+  const current = await queryOne<{ tentative: number }>(
+    "SELECT tentative FROM projects WHERE id = $1",
+    [id]
+  );
+  if (!current) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
   const body = await req.json();
@@ -33,11 +38,22 @@ export async function PATCH(req: Request, { params }: Params) {
     ...values,
     id,
   ]);
+  // Until its start is confirmed a project's dates are a guess, so confirming it is
+  // what sets the plan.
+  if (current.tentative && fields.tentative === 0) {
+    await acceptDatesAsPlan(id).catch((err) =>
+      console.error("plan not updated", err)
+    );
+  }
   return NextResponse.json({ ok: true });
 }
 
-export async function DELETE(_req: Request, { params }: Params) {
+async function remove(_req: Request, { params }: Params) {
   const id = Number((await params).id);
   await query("DELETE FROM projects WHERE id = $1", [id]);
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = recorded(update);
+
+export const DELETE = recorded(remove);

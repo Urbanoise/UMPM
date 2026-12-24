@@ -7,7 +7,7 @@ import { useCanEdit } from "@/lib/access";
 import { useLang } from "@/lib/i18n";
 import { linkedTaskIds } from "@/lib/linked";
 import { statusColor, statusLabel, statusOrder } from "@/lib/taskStatus";
-import { seriesVar } from "@/lib/workItems";
+import { stateVar, taskState } from "@/lib/workState";
 import { KindMark } from "./Deadlines";
 import TaskNote from "./TaskNote";
 
@@ -155,7 +155,7 @@ export default function BoardView({
                           canEdit ? "cursor-grab active:cursor-grabbing" : ""
                         }`}
                         style={{
-                          borderLeft: `3px solid ${seriesVar(project.color_slot)}`,
+                          borderLeft: `3px solid ${stateVar(taskState(task, today))}`,
                           opacity: dragging?.id === task.id ? 0.5 : 1,
                         }}
                       >
@@ -182,7 +182,7 @@ export default function BoardView({
                             <span title={t("typeMilestone")} className="flex">
                               <KindMark
                                 kind="milestone"
-                                color="var(--cal-milestone)"
+                                color={stateVar(taskState(task, today))}
                               />
                             </span>
                           )}

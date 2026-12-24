@@ -15,11 +15,11 @@ import { useCanEdit } from "@/lib/access";
 import { useLang } from "@/lib/i18n";
 import {
   calendarSpans,
-  seriesVar,
   weekSegments,
   type CalendarSpan,
   type WeekSegment,
 } from "@/lib/workItems";
+import { itemState, stateVar } from "@/lib/workState";
 import { KindMark } from "./Deadlines";
 import ProjectFilter from "./ProjectFilter";
 import { PANEL_IDS } from "./StatTiles";
@@ -40,7 +40,7 @@ export default function CalendarView({
 }: {
   projects: Project[];
   filterIds: Set<number>;
-  onFilter: (ids: Set<number>) => void;
+  onFilter: (ids: Set<number>, ticked?: number) => void;
   onSelect: (id: number) => void;
   onEditTask: (task: Task) => void;
   onMoveTask: (task: Task, date: string) => void;
@@ -124,8 +124,8 @@ export default function CalendarView({
     { span, from, to, lane, continuesBefore, continuesAfter }: WeekSegment,
     days: string[]
   ) {
-    const overdue = !span.done && span.end < today;
-    const color = seriesVar(span.project.color_slot);
+    const state = itemState(span, today);
+    const strong = state === "done" || state === "overdue";
     const dates =
       span.start === span.end
         ? fmtDate(span.end, locale)
@@ -162,20 +162,18 @@ export default function CalendarView({
           type="button"
           title={`${span.name} · ${span.project.name} · ${dates}`}
           className={`flex w-full min-w-0 cursor-pointer items-center gap-1 px-1 text-left text-[14px] leading-[19px] hover:brightness-95 ${
-            span.done ? "text-ink-3 line-through" : ""
-          } ${overdue ? "font-medium text-[var(--status-critical)]" : ""}`}
+            strong ? "font-medium text-[var(--on-state)]" : ""
+          } ${span.done ? "line-through" : ""}`}
           style={{
             borderRadius: `${left}px ${right}px ${right}px ${left}px`,
-            background: span.done
-              ? "var(--gridline)"
-              : `color-mix(in srgb, ${color} 18%, transparent)`,
+            background: stateVar(state),
           }}
           onClick={() =>
             span.task ? onEditTask(span.task) : onSelect(span.project.id)
           }
         >
           <span className="shrink-0">
-            <KindMark kind={span.kind} color={color} />
+            <KindMark kind={span.kind} color="currentColor" />
           </span>
           <span className="truncate">{span.name}</span>
         </button>
@@ -307,7 +305,7 @@ export default function CalendarView({
                         key={date}
                         className={`m-1 mb-0.5 flex h-5 w-5 items-center justify-center rounded-full text-xs tabular-nums ${
                           isToday
-                            ? "font-semibold text-white"
+                            ? "font-semibold text-[var(--on-accent)]"
                             : inMonth
                               ? "text-ink-2"
                               : "text-ink-3"

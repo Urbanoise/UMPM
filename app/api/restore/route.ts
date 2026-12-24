@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query, transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import {
   rehomeOrphanedTasks,
   syncDeliverablesFromTasks,
@@ -116,7 +117,7 @@ function runOrder({ table, to }: RowChange) {
 // a deleted row) is left alone and reported as skipped; undo never overwrites
 // work it did not make. Rows are checked whole so a task can't end up with one
 // date restored and not the other.
-export async function POST(req: Request) {
+async function create(req: Request) {
   const body = await req.json();
   const rows: (Partial<RowChange> | null)[] = body?.rows;
   if (!Array.isArray(rows) || rows.length === 0 || !rows.every(isRowChange)) {
@@ -176,3 +177,5 @@ export async function POST(req: Request) {
     skipped: rows.length - written.length,
   });
 }
+
+export const POST = recorded(create);

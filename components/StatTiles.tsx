@@ -9,6 +9,7 @@ const COUNT_MS = 700;
 
 // Ids of the panels each tile jumps to; set on those panels' root elements.
 export const PANEL_IDS = {
+  attention: "panel-attention",
   gantt: "panel-gantt",
   health: "panel-health",
   calendar: "panel-calendar",
@@ -172,7 +173,7 @@ export default function StatTiles({
         label={t("statOverdue")}
         value={overdue}
         alert
-        targets={[PANEL_IDS.deadlines, PANEL_IDS.calendar]}
+        targets={[PANEL_IDS.attention, PANEL_IDS.deadlines, PANEL_IDS.calendar]}
       />
     </div>
   );

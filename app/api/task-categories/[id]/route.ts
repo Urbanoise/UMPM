@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query, transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { categoryStatus } from "@/lib/types";
 
 type Params = { params: Promise<{ id: string }> };
@@ -25,7 +26,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
 // A deleted category's tasks fall back to "todo". None of them were done, so a
 // linked deliverable is unaffected and needs no sync.
-export async function DELETE(_req: Request, { params }: Params) {
+async function remove(_req: Request, { params }: Params) {
   const id = Number((await params).id);
   await transaction([
     {
@@ -36,3 +37,5 @@ export async function DELETE(_req: Request, { params }: Params) {
   ]);
   return NextResponse.json({ ok: true });
 }
+
+export const DELETE = recorded(remove);

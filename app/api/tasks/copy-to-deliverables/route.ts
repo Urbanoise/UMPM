@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { recorded } from "@/lib/history";
 
 // Turn selected tasks into deliverables of the same project, carrying the name
 // and end date across. Body is { ids: number[] }.
@@ -9,7 +10,7 @@ import { query } from "@/lib/db";
 // milestones.due_date is NOT NULL — as are tasks that already have a deliverable
 // or whose project has one of that name, which keeps the action safe to press
 // twice.
-export async function POST(req: Request) {
+async function create(req: Request) {
   const body = await req.json();
   const ids: unknown = body?.ids;
   if (
@@ -45,3 +46,5 @@ export async function POST(req: Request) {
     skipped: ids.length - created.length,
   });
 }
+
+export const POST = recorded(create);

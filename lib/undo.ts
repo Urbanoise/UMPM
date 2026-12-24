@@ -34,9 +34,9 @@ type Fields = Record<string, UndoValue>;
 /** Everything a deleted row needs to come back as it was, apart from its id. */
 export function rowColumns(table: UndoTable): string[] {
   const fixed: Record<UndoTable, string[]> = {
-    projects: ["color_slot", "created_at"],
-    tasks: ["project_id"],
-    milestones: ["project_id"],
+    projects: ["color_slot", "created_at", "planned_end"],
+    tasks: ["project_id", "planned_end"],
+    milestones: ["project_id", "planned_end"],
     task_categories: [],
   };
   return [...UNDO_COLUMNS[table], ...fixed[table]];
@@ -67,7 +67,10 @@ function diffRows<R extends { id: number; name: string }>(
   for (const old of before) {
     const row = current.get(old.id);
     if (!row) {
-      const whole = rowColumns(table).map((c) => [c, value(old, c)]);
+      // A database without a newer column yet has nothing to restore into it.
+      const whole = rowColumns(table)
+        .filter((c) => c in old)
+        .map((c) => [c, value(old, c)]);
       changes.push({
         table,
         id: old.id,

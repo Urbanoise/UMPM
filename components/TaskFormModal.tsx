@@ -78,7 +78,7 @@ export default function TaskFormModal({
       <form
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="card w-full max-w-lg p-6 shadow-xl"
+        className="card max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-visible max-sm:overflow-y-auto p-4 shadow-xl sm:p-6"
       >
         <h2 className="text-lg font-semibold">
           {t(canEdit ? "formTitleEditTask" : "formTitleViewTask")}

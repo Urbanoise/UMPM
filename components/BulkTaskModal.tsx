@@ -186,7 +186,7 @@ export default function BulkTaskModal({
         </div>
 
         {inverted > 0 && (
-          <p className="mt-3 text-sm text-[var(--status-serious)]">
+          <p className="mt-3 text-sm text-[var(--status-critical)]">
             ⚠ {t("warnInverted", { n: String(inverted) })}
           </p>
         )}

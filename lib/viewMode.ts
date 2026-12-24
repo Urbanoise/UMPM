@@ -20,7 +20,11 @@ function subscribe(callback: () => void) {
 
 function getSnapshot(): DashboardView {
   const saved = localStorage.getItem(VIEW_KEY);
-  return DASHBOARD_VIEWS.find((v) => v === saved) ?? "gantt";
+  // A Gantt chart needs width, so a phone starts on the list until told otherwise.
+  return (
+    DASHBOARD_VIEWS.find((v) => v === saved) ??
+    (window.innerWidth < 640 ? "list" : "gantt")
+  );
 }
 
 /** The dashboard's current view, remembered per browser like lang and theme. */

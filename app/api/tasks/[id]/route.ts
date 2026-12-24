@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { isTaskStatus, syncDeliverablesFromTasks } from "@/lib/queries";
 
 type Params = { params: Promise<{ id: string }> };
 
-export async function PATCH(req: Request, { params }: Params) {
+async function update(req: Request, { params }: Params) {
   const id = Number((await params).id);
   const body = await req.json();
   const fields: Record<string, unknown> = {};
@@ -33,8 +34,12 @@ export async function PATCH(req: Request, { params }: Params) {
   return NextResponse.json({ ok: true });
 }
 
-export async function DELETE(_req: Request, { params }: Params) {
+async function remove(_req: Request, { params }: Params) {
   const id = Number((await params).id);
   await query("DELETE FROM tasks WHERE id = $1", [id]);
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = recorded(update);
+
+export const DELETE = recorded(remove);

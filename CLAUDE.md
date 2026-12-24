@@ -76,8 +76,8 @@ for a row of `task_categories` (`lib/types.ts`). Everything else is built on the
 rule that any status other than `done` is open, so a custom category needs no
 special handling in the completion, overdue or sync logic; `isStarted` in
 `lib/taskStatus.ts` counts one as started for the Gantt fill and the overview.
-Order, labels and colours come from that same file: categories sit between the
-built-in open statuses and Done, oldest first, and take their colour from their id.
+Order and labels come from that same file: categories sit between the
+built-in open statuses and Done, oldest first, and are coloured as in progress.
 `AddCategoryForm` is the one way to create a category, behind both the Board and
 List toolbar button and the Categories dialog; adding is not an undo step.
 `Dashboard` reads them alongside the projects as one snapshot. Deleting a category
@@ -138,6 +138,39 @@ shares the production database. `MAIL_TEST_TO` sends everything to one inbox and
 records nothing. `db:setup` marks existing assignments as already notified when it
 creates the table, in one transaction, so switching mail on sends no backlog.
 
+**Planned dates.** `planned_end` on projects, tasks and milestones is the end date the
+row was first given, and the distance from it is the slip shown by `SlipBadge` and the
+Gantt's dashed mark (`lib/slip.ts`). A database trigger fills it in, so routes never
+write it; only `acceptDatesAsPlan` moves it, from the project panel's "Accept new
+dates" or when a tentative start is confirmed. A tentative project shows no slip.
+
+**Change history.** Any route that writes projects, tasks or milestones is exported
+through `recorded` (`lib/history.ts`), which compares the data before and after and
+stores who changed what. A new write route must do the same. It stores first names,
+never addresses, and `GET /api/history` and the meeting notes are the only reads guests are refused. A
+failure to record never fails the edit.
+
+**Links.** The dashboard keeps the open project, filter, view and open task in its
+address (`lib/linkState.ts`), so any address can be shared; notification emails link to
+`/?task=ID`. `/my?name=` (`MyTasks`) is one person's work, public like the rest.
+
+**Weekly meeting.** `Meeting` replaces the dashboard on screen (`?meeting=week|ID|wrap`)
+for the managers' Monday meeting: the week, a screen per ongoing project grouped by
+`responsible`, a wrap-up. What it shows is worked out in `lib/meeting.ts`; "last week"
+comes from the change history. Its edits are the dashboard's own callbacks, so undo,
+history and emails work unchanged. Notes are one row per project and Monday
+(`meeting_notes`), refused to guests like the history, and save themselves
+(`lib/useMeetingNotes.ts`): a save names the text it started from, and a 409 puts the
+colleague's text above rather than losing either.
+
+**Attention.** `lib/attention.ts` decides what needs action. That panel
+ignores the project filter on purpose: it sits above the Gantt, which would jump on
+every click otherwise.
+
+**Starting a project from something.** `POST /api/projects/[id]/copy` copies tasks and
+deliverables with shifted dates; the standard stages in `lib/templates.ts` go through
+`/api/contracts/create`.
+
 **No contract values, brief descriptions.** Everything here is publicly readable, so a
 contract's value, prices, fees or payment amounts never go into any field, note, export
 or email. Project descriptions are usually empty, or one short line. The contract import
@@ -175,11 +208,17 @@ Georgian ICU data. `lib/useUiLang.ts` is a separate, narrower reader of
 **Styling.** Tailwind v4 (`@import "tailwindcss"` in `app/globals.css`, no
 config file). Colours come from CSS custom properties defined on `:root` and
 `:root[data-theme="dark"]` and exposed to Tailwind through `@theme inline`
-(`text-ink-2`, `border-edge`, `bg-surface`, …). Chart and status colours are
-read as raw vars (`var(--series-3)`, `var(--status-critical)`); the eight
-`--series-N` slots are indexed by `projects.color_slot`. Reusable classes
+(`text-ink-2`, `border-edge`, `bg-surface`, …). Reusable classes
 `.card`, `.btn`, `.btn-primary`, `.btn-danger` are in `globals.css`. The palette
 is the STS brand (red `#db4536`, amber `#f2a50a`, green `#099c57`).
+
+**Colours mean state.** Projects, tasks and deliverables are drawn in four colours
+only, decided by `lib/workState.ts`: to do is grey, in progress light green, done
+green, overdue red. Buttons and selections (`--accent`) are charcoal, so red only means
+late, an error or a delete. Never colour by project, category or kind of item (a deliverable
+is a diamond, not another colour), and keep slips, badges and charts neutral. Planned
+and on-hold projects both count as to do. `lib/exportGantt.ts` repeats the light-theme
+values. `projects.color_slot` is left over from per-project colours and unused.
 
 **Contract import.** `lib/contract.ts` sends an uploaded agreement to Claude
 (`claude-opus-5`, adaptive thinking, `effort: "high"`) and gets back a project

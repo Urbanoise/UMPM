@@ -3,8 +3,16 @@ import { linkedTaskIds, taskOf } from "./linked";
 import { daysBetween, shiftDate } from "./dates";
 import { splitAssignees } from "./assignees";
 
-export function seriesVar(slot: number) {
-  return `var(--series-${((slot % 8) + 8) % 8})`;
+/** A project's tasks as the Gantt chart lists them: by due date, undated last. */
+export function tasksByDueDate(tasks: Task[]): Task[] {
+  const due = (task: Task) => task.end_date ?? "9999";
+  const start = (task: Task) => task.start_date ?? "9999";
+  return [...tasks].sort(
+    (a, b) =>
+      due(a).localeCompare(due(b)) ||
+      start(a).localeCompare(start(b)) ||
+      a.id - b.id
+  );
 }
 
 /**

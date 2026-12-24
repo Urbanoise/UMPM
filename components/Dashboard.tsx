@@ -1,17 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Milestone,
   Project,
+  ProjectStatus,
   Task,
   TaskCategory,
   TaskStatus,
 } from "@/lib/types";
 import { CanEditContext } from "@/lib/access";
-import { useLang, type Lang, type StrKey } from "@/lib/i18n";
-import { applyTheme, useTheme, type ThemeChoice } from "@/lib/theme";
+import { useLang } from "@/lib/i18n";
+import { linkTo, readLink } from "@/lib/linkState";
 import { splitAssignees } from "@/lib/assignees";
+import { todayStr } from "@/lib/dates";
 import {
   shiftedProject,
   withDeadline,
@@ -36,6 +39,7 @@ import Gantt from "./Gantt";
 import BoardView from "./BoardView";
 import ListView from "./ListView";
 import CalendarView from "./CalendarView";
+import StateLegend from "./StateLegend";
 import StatTiles, { PANEL_IDS, prefersReducedMotion } from "./StatTiles";
 import WorkOverview from "./WorkOverview";
 import Deadlines from "./Deadlines";
@@ -49,81 +53,12 @@ import AddCategory from "./AddCategory";
 import CategoryModal from "./CategoryModal";
 import OutboxModal, { type Outbox } from "./OutboxModal";
 import ProjectFilter from "./ProjectFilter";
+import Attention from "./Attention";
+import SearchBox from "./SearchBox";
+import HistoryModal from "./HistoryModal";
+import Meeting from "./Meeting";
+import { LangToggle, ThemeToggle } from "./Toggles";
 import Logo from "./Logo";
-
-function LangToggle() {
-  const { lang, setLang } = useLang();
-  const opts: { value: Lang; label: string }[] = [
-    { value: "ka", label: "ქარ" },
-    { value: "en", label: "ENG" },
-  ];
-  return (
-    <div
-      className="flex overflow-hidden rounded-lg border border-edge text-[16px]"
-      role="group"
-      aria-label="Language"
-    >
-      {opts.map((o) => (
-        <button
-          key={o.value}
-          onClick={() => setLang(o.value)}
-          aria-pressed={lang === o.value}
-          className="px-2.5 py-1 font-medium"
-          style={
-            lang === o.value
-              ? { background: "var(--accent)", color: "#ffffff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ThemeToggle() {
-  const { t } = useLang();
-  const { choice, theme, setTheme } = useTheme();
-
-  // Mirror the resolved theme onto <html data-theme>, which is what globals.css
-  // selects on. The buttons track `choice`, so "system" stays lit even though
-  // the page is painted light or dark.
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
-
-  const opts: { value: ThemeChoice; glyph: string; label: StrKey }[] = [
-    { value: "system", glyph: "◐", label: "themeSystem" },
-    { value: "light", glyph: "☀︎", label: "themeLight" },
-    { value: "dark", glyph: "☾︎", label: "themeDark" },
-  ];
-  return (
-    <div
-      className="flex overflow-hidden rounded-lg border border-edge text-[16px]"
-      role="group"
-      aria-label={t("themeLabel")}
-    >
-      {opts.map((o) => (
-        <button
-          key={o.value}
-          onClick={() => setTheme(o.value)}
-          aria-pressed={choice === o.value}
-          aria-label={t(o.label)}
-          title={t(o.label)}
-          className="px-2.5 py-1 leading-5 font-medium"
-          style={
-            choice === o.value
-              ? { background: "var(--accent)", color: "#ffffff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          {o.glyph}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function ViewSwitcher({
   view,
@@ -147,7 +82,7 @@ function ViewSwitcher({
           className="px-2.5 py-1 font-medium"
           style={
             view === v
-              ? { background: "var(--accent)", color: "#ffffff" }
+              ? { background: "var(--accent)", color: "var(--on-accent)" }
               : { color: "var(--text-secondary)" }
           }
         >
@@ -188,7 +123,15 @@ function isTextEntry(target: EventTarget | null) {
 
 export default function Dashboard() {
   const { t, lang } = useLang();
-  const { view, setView } = useDashboardView();
+  const { view: savedView, setView: saveView } = useDashboardView();
+  // A view that came with a link shows until another is chosen, without replacing
+  // the one this browser remembers.
+  const [linkedView, setLinkedView] = useState<DashboardView | null>(null);
+  const view = linkedView ?? savedView;
+  function setView(next: DashboardView) {
+    setLinkedView(null);
+    saveView(next);
+  }
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [categories, setCategories] = useState<TaskCategory[]>([]);
   // Staff names, offered in the assignee pickers so that a task is given to a
@@ -200,12 +143,21 @@ export default function Dashboard() {
     "closed" | "create" | "edit" | "contract" | "export" | "categories" | "outbox"
   >("closed");
   const [editTask, setEditTask] = useState<Task | null>(null);
+  const [historyOf, setHistoryOf] = useState<"all" | "project" | null>(null);
+  // The meeting's screen (lib/linkState.ts), or null when it is closed.
+  const [meeting, setMeeting] = useState<string | null>(null);
+  // Set once the address has been read, so it isn't overwritten before that.
+  const [linkRead, setLinkRead] = useState(false);
   // One project filter behind the stat tiles, the timeline, both overview panels
   // and the calendar, so narrowing any one narrows the others. Empty means "all
   // projects".
   const [filterPicked, setFilterPicked] = useState<Set<number>>(
     () => new Set()
   );
+  // The filter to go back to when a project clicked on the timeline is clicked
+  // again. Null when the filter was last set by hand.
+  const [filterBeforeClick, setFilterBeforeClick] =
+    useState<Set<number> | null>(null);
   // Finished projects are hidden from the timeline unless asked for.
   const [showPast, setShowPast] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -214,6 +166,9 @@ export default function Dashboard() {
   // Null is a guest, which is also what the page shows until this is known.
   const [pmEmail, setPmEmail] = useState<string | null>(null);
   const canEdit = pmEmail !== null;
+  // It shows notes and history, which guests don't get.
+  const meetingOpen = canEdit && meeting !== null;
+  const closeMeeting = useCallback(() => setMeeting(null), []);
 
   const loadSession = useCallback(
     () =>
@@ -225,10 +180,14 @@ export default function Dashboard() {
   );
 
   useEffect(() => {
-    const outcome = new URLSearchParams(window.location.search).get("signin");
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get("signin");
+    if (outcome) {
+      params.delete("signin");
+      window.history.replaceState(null, "", `/?${params}`);
+    }
     loadSession().then(() => {
       if (!outcome) return;
-      window.history.replaceState(null, "", "/");
       setUndoNotice(
         t(outcome === "denied" ? "signInDenied" : "signInFailed")
       );
@@ -443,6 +402,15 @@ export default function Dashboard() {
     [patchTask]
   );
 
+  // Work already under way is given more time, rather than starting later.
+  const moveTaskEnd = useCallback(
+    (task: Task, date: string) =>
+      task.start_date && task.start_date <= todayStr() && task.start_date <= date
+        ? patchTask(task, { end_date: date })
+        : moveTaskDeadline(task, date),
+    [patchTask, moveTaskDeadline]
+  );
+
   const moveDeliverable = useCallback(
     (milestone: Milestone, date: string) => {
       const project = projects?.find((p) => p.id === milestone.project_id);
@@ -517,6 +485,18 @@ export default function Dashboard() {
     [commit, t]
   );
 
+  const setProjectStatus = useCallback(
+    (project: Project, status: ProjectStatus) =>
+      commit(
+        project.id,
+        (p) => ({ ...p, status }),
+        `/api/projects/${project.id}`,
+        "PATCH",
+        { status }
+      ),
+    [commit]
+  );
+
   const moveTask = useCallback(
     (task: Task, status: TaskStatus) => patchTask(task, { status }),
     [patchTask]
@@ -529,18 +509,19 @@ export default function Dashboard() {
 
   // The non-Gantt views can be taller than the screen, so opening a project
   // from one of them has to bring its panel into view.
-  const openProject = useCallback((id: number) => {
-    setSelectedId(id);
+  function openProject(id: number) {
+    showProject(id);
     requestAnimationFrame(() => {
       document.getElementById(PANEL_IDS.project)?.scrollIntoView({
         behavior: prefersReducedMotion() ? "auto" : "smooth",
         block: "nearest",
       });
     });
-  }, []);
+  }
 
   // Physical keys, not letters: on a Georgian layout the Z key reports "ზ".
-  const dialogOpen = modal !== "closed" || editTask !== null;
+  const dialogOpen =
+    modal !== "closed" || editTask !== null || historyOf !== null;
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -571,11 +552,46 @@ export default function Dashboard() {
       if (cancelled) return;
       setProjects(data.projects);
       setCategories(data.categories);
+      const link = readLink(window.location.search);
+      const known = (id: number) => data.projects.some((p) => p.id === id);
+      const task = data.projects
+        .flatMap((p) => p.tasks)
+        .find((x) => x.id === link.task);
+      const project = task?.project_id ?? link.project;
+      const filter = link.filter.filter(known);
+      if (project !== null && known(project)) {
+        setSelectedId(project);
+        // As if it had been clicked on the timeline, so a click there closes it.
+        if (filter.length === 0) {
+          setFilterBeforeClick(new Set());
+          setFilterPicked(new Set([project]));
+        }
+      }
+      if (filter.length > 0) setFilterPicked(new Set(filter));
+      if (task) setEditTask(task);
+      setLinkedView(link.view);
+      setMeeting(link.meeting);
+      setLinkRead(true);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // The address follows what is on screen, so it can be copied at any time.
+  const address = linkTo(
+    meetingOpen
+      ? { meeting }
+      : {
+          project: selectedId,
+          filter: [...filterPicked],
+          view,
+          task: editTask?.id,
+        }
+  );
+  useEffect(() => {
+    if (linkRead) window.history.replaceState(null, "", address);
+  }, [linkRead, address]);
 
   const selected = projects?.find((p) => p.id === selectedId) ?? null;
 
@@ -594,14 +610,46 @@ export default function Dashboard() {
   // An open project panel follows the filter: to the project just ticked, or to one
   // still ticked when its own is unticked. Clearing the filter leaves it as it is,
   // and a closed panel stays closed.
-  function changeFilter(ids: Set<number>) {
+  function changeFilter(ids: Set<number>, ticked?: number) {
     setFilterPicked(ids);
-    const added = [...ids].filter((id) => !picked.has(id));
+    setFilterBeforeClick(null);
     setSelectedId((cur) => {
       if (cur === null || ids.size === 0) return cur;
-      if (added.length === 1) return added[0];
+      if (ticked !== undefined) return ticked;
       return ids.has(cur) ? cur : [...ids][0];
     });
+  }
+  // Clicking a project on the timeline also picks it in every project filter;
+  // clicking it again closes it and brings the earlier filter back.
+  function clickProject(id: number) {
+    if (selectedId === id) {
+      setSelectedId(null);
+      if (filterBeforeClick) setFilterPicked(filterBeforeClick);
+      setFilterBeforeClick(null);
+      return;
+    }
+    setSelectedId(id);
+    setFilterBeforeClick((before) => before ?? filterPicked);
+    setFilterPicked(new Set([id]));
+  }
+  // Opened from anywhere else, a project takes over a filter set by a click, so
+  // the panels never stay narrowed to the one that was open before it.
+  function showProject(id: number) {
+    setSelectedId(id);
+    if (filterBeforeClick) setFilterPicked(new Set([id]));
+  }
+  function editProject(id: number) {
+    showProject(id);
+    setModal("edit");
+  }
+  async function copyLink(id: number) {
+    const url = window.location.origin + linkTo({ project: id });
+    try {
+      await navigator.clipboard.writeText(url);
+      setUndoNotice(t("linkCopied"));
+    } catch {
+      prompt(t("copyLink"), url); // no clipboard access: at least show it
+    }
   }
   // Unlike the timeline, the tiles ignore "show past": it only decides what the
   // chart draws, and their overdue and deliverable counts cover finished projects.
@@ -651,7 +699,29 @@ export default function Dashboard() {
 
   return (
     <CanEditContext.Provider value={canEdit}>
-    <div className="mx-auto w-full max-w-[100rem] space-y-4 p-4 sm:p-6">
+    {meetingOpen && (
+      <Meeting
+        projects={projects}
+        screen={meeting}
+        onScreen={setMeeting}
+        onClose={closeMeeting}
+        dialogOpen={dialogOpen}
+        outboxCount={outbox?.items.length ?? 0}
+        onOutbox={() => setModal("outbox")}
+        people={directory.length > 0 ? directory : people}
+        onEditTask={setEditTask}
+        onEditProject={editProject}
+        onMoveTask={moveTask}
+        onSetDeliverableDone={setDeliverableDone}
+        onReassign={reassignTask}
+        onMoveTaskDate={moveTaskEnd}
+        onMoveDeliverable={moveDeliverable}
+      />
+    )}
+    <div
+      hidden={meetingOpen}
+      className="mx-auto w-full max-w-[100rem] space-y-4 p-4 sm:p-6"
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Logo />
@@ -663,7 +733,12 @@ export default function Dashboard() {
             {t("appTitle")}
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchBox
+            projects={projects}
+            onOpenProject={openProject}
+            onOpenTask={setEditTask}
+          />
           {canEdit && (
             <div className="flex gap-1" role="group">
               <button
@@ -688,6 +763,19 @@ export default function Dashboard() {
           )}
           <ThemeToggle />
           <LangToggle />
+          <Link className="btn" href="/my">
+            {t("myTasks")}
+          </Link>
+          {canEdit && projects.length > 0 && (
+            <button className="btn" onClick={() => setMeeting("week")}>
+              {t("meetingTitle")}
+            </button>
+          )}
+          {canEdit && (
+            <button className="btn" onClick={() => setHistoryOf("all")}>
+              {t("historyButton")}
+            </button>
+          )}
           {canEdit && outbox && outbox.items.length > 0 && (
             <button className="btn" onClick={() => setModal("outbox")}>
               {t("outboxButton", { n: String(outbox.items.length) })}
@@ -719,6 +807,20 @@ export default function Dashboard() {
       </header>
 
       <StatTiles projects={tileProjects} allProjects={projects} />
+
+      {/* All projects whatever the filter: it sits above the timeline, which would
+          otherwise jump each time a click there narrowed the filter. */}
+      <Attention
+        projects={projects}
+        people={directory.length > 0 ? directory : people}
+        onOpenProject={openProject}
+        onEditProject={editProject}
+        onEditTask={setEditTask}
+        onSetStatus={setProjectStatus}
+        onMoveTask={moveTask}
+        onSetDeliverableDone={setDeliverableDone}
+        onReassign={reassignTask}
+      />
 
       {projects.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
@@ -779,9 +881,7 @@ export default function Dashboard() {
               <Gantt
                 projects={timelineProjects}
                 selectedId={selectedId}
-                onSelect={(id) =>
-                  setSelectedId((cur) => (cur === id ? null : id))
-                }
+                onSelect={clickProject}
                 onReorder={reorder}
                 onMoveProject={moveProject}
                 onResizeProject={resizeProject}
@@ -790,6 +890,7 @@ export default function Dashboard() {
                 onMoveDeliverable={moveDeliverable}
               />
             )}
+            {timelineProjects.length > 0 && view === "gantt" && <StateLegend />}
             {timelineProjects.length > 0 && view === "board" && (
               <BoardView
                 projects={timelineProjects}
@@ -821,6 +922,8 @@ export default function Dashboard() {
                 categories={categories}
                 onEditTask={setEditTask}
                 onEdit={() => setModal("edit")}
+                onCopyLink={() => copyLink(selected.id)}
+                onHistory={() => setHistoryOf("project")}
                 onDeleted={() => {
                   setSelectedId(null);
                   refresh();
@@ -840,7 +943,7 @@ export default function Dashboard() {
               projects={projects}
               filterIds={picked}
               onFilter={changeFilter}
-              onSelect={(id) => setSelectedId(id)}
+              onSelect={showProject}
               onEditTask={setEditTask}
               onReassign={reassignTask}
             />
@@ -848,14 +951,10 @@ export default function Dashboard() {
               projects={projects}
               filterIds={picked}
               onFilter={changeFilter}
-              onSelect={(id) => setSelectedId(id)}
+              onSelect={showProject}
               onEditTask={setEditTask}
             />
           </div>
-          <ProjectHealth
-            projects={projects}
-            onSelect={(id) => setSelectedId(id)}
-          />
           <CalendarView
             projects={projects}
             filterIds={picked}
@@ -865,8 +964,11 @@ export default function Dashboard() {
             onMoveTask={moveTaskDeadline}
             onMoveDeliverable={moveDeliverable}
           />
+          <ProjectHealth projects={projects} onSelect={openProject} />
         </>
       )}
+
+    </div>
 
       {undoNotice && !saveFailed && (
         <div
@@ -936,6 +1038,14 @@ export default function Dashboard() {
         />
       )}
 
+      {historyOf && (
+        <HistoryModal
+          project={historyOf === "project" ? selected : null}
+          categories={categories}
+          onClose={() => setHistoryOf(null)}
+        />
+      )}
+
       {modal === "categories" && (
         <CategoryModal
           categories={categories}
@@ -952,7 +1062,7 @@ export default function Dashboard() {
           onClose={() => setModal("closed")}
           onCreated={(id) => {
             setModal("closed");
-            setSelectedId(id);
+            showProject(id);
             refresh();
           }}
         />
@@ -962,6 +1072,7 @@ export default function Dashboard() {
         <ProjectFormModal
           initial={modal === "edit" ? selected : null}
           people={people}
+          projects={projects}
           track={track}
           // Only offered while creating: importing a contract makes a new
           // project, it cannot fill in the one being edited.
@@ -969,13 +1080,13 @@ export default function Dashboard() {
             modal === "create" ? () => setModal("contract") : undefined
           }
           onClose={() => setModal("closed")}
-          onSaved={() => {
+          onSaved={(createdId) => {
             setModal("closed");
+            if (createdId !== undefined) showProject(createdId);
             refresh();
           }}
         />
       )}
-    </div>
     </CanEditContext.Provider>
   );
 }

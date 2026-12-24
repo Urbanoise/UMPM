@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { queryOne, transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { getAllProjects, nextProjectPlacement } from "@/lib/queries";
 import { PROJECT_STATUSES } from "@/lib/types";
 
@@ -9,7 +10,7 @@ export async function GET() {
   return NextResponse.json(await getAllProjects());
 }
 
-export async function POST(req: Request) {
+async function create(req: Request) {
   const body = await req.json();
   const { name, description, start_date, end_date, status, responsible, tentative } =
     body;
@@ -67,3 +68,5 @@ export async function PUT(req: Request) {
   );
   return NextResponse.json({ ok: true });
 }
+
+export const POST = recorded(create);

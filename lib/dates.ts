@@ -19,6 +19,11 @@ export function parseDate(s: string): Date {
   return new Date(s + "T00:00:00");
 }
 
+/** The Monday of the week `date` falls in. */
+export function mondayOf(date: string): string {
+  return shiftDate(date, -((parseDate(date).getDay() + 6) % 7));
+}
+
 export function todayStr(): string {
   const d = new Date();
   return [

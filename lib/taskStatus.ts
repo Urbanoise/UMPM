@@ -7,18 +7,8 @@ import {
   type TaskCategory,
   type TaskStatus,
 } from "./types";
-import { seriesVar } from "./workItems";
 
 type T = (key: StrKey) => string;
-
-const BUILTIN_COLORS: Record<BuiltinTaskStatus, string> = {
-  todo: "var(--text-muted)",
-  "in-progress": "var(--status-good)",
-  done: "var(--series-3)",
-};
-
-// Every series slot except the two that In progress and Done already use.
-const CATEGORY_SLOTS = [0, 2, 4, 5, 6, 7];
 
 /** Column and group order. Custom categories sit between the open work and done. */
 export function statusOrder(categories: TaskCategory[]): TaskStatus[] {
@@ -57,10 +47,7 @@ export function statusLabel(
   return categories.find((c) => c.id === id)?.name ?? t("tstatus_todo");
 }
 
-/** The colour is derived from the id, so a category keeps it through a rename. */
+/** A category is work in progress, so it has that colour. */
 export function statusColor(status: TaskStatus) {
-  const id = categoryIdOf(status);
-  return id === null
-    ? BUILTIN_COLORS[status as BuiltinTaskStatus]
-    : seriesVar(CATEGORY_SLOTS[id % CATEGORY_SLOTS.length]);
+  return `var(--state-${isStarted(status) ? "progress" : status})`;
 }

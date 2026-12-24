@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { projectExists } from "@/lib/queries";
 
 type Params = { params: Promise<{ id: string }> };
@@ -7,7 +8,7 @@ type Params = { params: Promise<{ id: string }> };
 // Close out a whole project at once: the project, every task and every
 // deliverable are marked done in one all-or-nothing transaction. Names and
 // dates are untouched, so no deliverable/task sync is needed.
-export async function POST(_req: Request, { params }: Params) {
+async function create(_req: Request, { params }: Params) {
   const id = Number((await params).id);
   if (!(await projectExists(id))) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -25,3 +26,5 @@ export async function POST(_req: Request, { params }: Params) {
   ]);
   return NextResponse.json({ ok: true });
 }
+
+export const POST = recorded(create);

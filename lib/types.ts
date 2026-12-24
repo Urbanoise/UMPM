@@ -8,6 +8,7 @@ export interface Milestone {
   project_id: number;
   name: string;
   due_date: string; // YYYY-MM-DD
+  planned_end?: string | null; // the first due_date; see lib/slip.ts
   done: number; // 0 | 1
   task_id: number | null; // the task this deliverable is the endpoint of
 }
@@ -18,6 +19,7 @@ export interface Task {
   name: string;
   start_date: string | null;
   end_date: string | null;
+  planned_end?: string | null; // the first end_date; see lib/slip.ts
   status: TaskStatus;
   assignee: string | null;
   note: string | null;
@@ -34,9 +36,10 @@ export interface Project {
   description: string | null;
   start_date: string;
   end_date: string;
+  planned_end?: string | null; // the first end_date; see lib/slip.ts
   status: ProjectStatus;
   responsible: string | null;
-  color_slot: number; // 0..7, fixed at creation
+  color_slot: number; // no longer used: colours show state, not project
   sort_order: number | null; // null until the first drag reorder
   tentative: number; // 0 | 1 — start date not yet confirmed (e.g. awaiting contract)
   milestones: Milestone[];

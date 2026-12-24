@@ -17,23 +17,18 @@
   --gridline: #e4e3de;
   --baseline: #c6c5bd;
   --border: rgba(36, 39, 45, 0.11);
-  --accent: #db4536;
-  --accent-strong: #c23829;
+  --accent: #434751; /* charcoal, not the brand red: red only ever means late */
+  --on-accent: #ffffff;
+  --accent-strong: #24272d;
   --meter-track: #f6d8d3;
-  --series-0: #db4536;
-  --series-1: #099c57;
-  --series-2: #f2a50a;
-  --series-3: #434751;
-  --series-4: #2a78d6;
-  --series-5: #7d4fc0;
-  --series-6: #e87ba4;
-  --series-7: #0f9bab;
-  --status-good: #099c57;
-  --status-warning: #f2a50a;
-  --status-serious: #e0761c;
-  --status-critical: #db4536;
-  --cal-milestone: #d1890a; /* deliverables — STS amber diamond */
-  --cal-task: #0b8f57; /* task deadlines — STS green dot */
+  /* The only colours work is drawn in: see lib/workState.ts. The light green is
+     opaque, not transparent, so a mark on top of a bar stays clean. */
+  --state-todo: #b4b6bb;
+  --state-progress: #95d6b5;
+  --state-done: #099c57;
+  --state-overdue: var(--status-critical);
+  --on-state: #ffffff; /* text on done or overdue */
+  --status-critical: #db4536; /* the same red as text: late dates, errors */
 }
 
 /* The resolved theme is written as light/dark onto <html data-theme> (see
@@ -50,23 +45,16 @@
   --gridline: #33363c;
   --baseline: #444852;
   --border: rgba(255, 255, 255, 0.11);
-  --accent: #ec5c4d;
-  --accent-strong: #f37568;
+  --accent: #d5d6d9;
+  --on-accent: #16181c;
+  --accent-strong: #f4f4f2;
   --meter-track: #5a2721;
-  --series-0: #ec5c4d;
-  --series-1: #17b46c;
-  --series-2: #f5b32e;
-  --series-3: #9a9ea8;
-  --series-4: #4d94ec;
-  --series-5: #a684e0;
-  --series-6: #ef94b6;
-  --series-7: #33b7c7;
-  --status-good: #17b46c;
-  --status-warning: #f5b32e;
-  --status-serious: #ee8b3e;
+  --state-todo: #6d7179;
+  --state-progress: #2f6b4c;
+  --state-done: #17b46c;
+  --state-overdue: var(--status-critical);
+  --on-state: #16181c;
   --status-critical: #ec5c4d;
-  --cal-milestone: #f0ad3c; /* deliverables — STS amber diamond */
-  --cal-task: #17b46c; /* task deadlines — STS green dot */
 }
 
 @theme inline {
@@ -93,6 +81,7 @@
 }
 
 body {
+  accent-color: var(--accent); /* checkboxes and radio buttons */
   font-size: 17px;
   background: var(--page);
   color: var(--text-primary);
@@ -178,7 +167,7 @@ button:focus-visible {
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 .btn-primary:hover {
   background: var(--accent-strong);

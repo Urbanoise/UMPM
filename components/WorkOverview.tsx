@@ -2,39 +2,28 @@
 
 import { ReactNode, useMemo, useRef, useState } from "react";
 import type { Project, Task } from "@/lib/types";
-import { PROJECT_STATUSES } from "@/lib/types";
 import { fmtShortDate, todayStr } from "@/lib/dates";
 import { useCanEdit } from "@/lib/access";
 import { useLang, type StrKey } from "@/lib/i18n";
 import { splitAssignees } from "@/lib/assignees";
-import { isStarted } from "@/lib/taskStatus";
 import { reassigned } from "@/lib/workItems";
+import {
+  projectState,
+  stateVar,
+  taskState,
+  type WorkState,
+} from "@/lib/workState";
 import ProjectFilter from "./ProjectFilter";
 
-// Task segments encode urgency rather than the raw status column: anything
-// past its end_date reads as overdue whatever the status says. Gray = not
-// started, green = underway, charcoal = finished — the same semantic scheme
-// the project row uses, so the two overview bars read as one system (status
-// encoding, not identity — CVD-separable and 3:1 on both surfaces).
-const SEGMENTS = [
-  { key: "overdue", color: "var(--status-critical)", labelKey: "overdueWord" },
-  {
-    key: "inProgress",
-    color: "var(--status-good)",
-    labelKey: "tstatus_in-progress",
-  },
-  { key: "todo", color: "var(--text-muted)", labelKey: "tstatus_todo" },
-  { key: "done", color: "var(--series-3)", labelKey: "tstatus_done" },
-] as const satisfies readonly { key: string; color: string; labelKey: StrKey }[];
+// The projects bar and the task bars are split by the same four states.
+const SEGMENTS: { key: WorkState; color: string; labelKey: StrKey }[] = [
+  { key: "overdue", color: stateVar("overdue"), labelKey: "overdueWord" },
+  { key: "progress", color: stateVar("progress"), labelKey: "tstatus_in-progress" },
+  { key: "todo", color: stateVar("todo"), labelKey: "tstatus_todo" },
+  { key: "done", color: stateVar("done"), labelKey: "tstatus_done" },
+];
 
-const PROJECT_COLORS: Record<Project["status"], string> = {
-  planned: "var(--text-muted)",
-  active: "var(--status-good)",
-  "on-hold": "var(--status-serious)",
-  done: "var(--series-3)",
-};
-
-type SegKey = (typeof SEGMENTS)[number]["key"];
+type SegKey = WorkState;
 type Counts = Record<SegKey, number>;
 type GroupBy = "person" | "project";
 
@@ -57,17 +46,6 @@ type Row = {
 };
 type Tip = { x: number; y: number; body: ReactNode };
 
-function seriesVar(slot: number) {
-  return `var(--series-${((slot % 8) + 8) % 8})`;
-}
-
-function segOf(task: Task, today: string): SegKey {
-  if (task.status === "done") return "done";
-  if (task.end_date && task.end_date < today) return "overdue";
-  if (isStarted(task.status)) return "inProgress";
-  return "todo";
-}
-
 function segColor(seg: SegKey) {
   return SEGMENTS.find((s) => s.key === seg)!.color;
 }
@@ -77,7 +55,7 @@ function segLabelKey(seg: SegKey) {
 }
 
 function emptyCounts(): Counts {
-  return { overdue: 0, inProgress: 0, todo: 0, done: 0 };
+  return { overdue: 0, progress: 0, todo: 0, done: 0 };
 }
 
 export default function WorkOverview({
@@ -90,7 +68,7 @@ export default function WorkOverview({
 }: {
   projects: Project[];
   filterIds: Set<number>;
-  onFilter: (ids: Set<number>) => void;
+  onFilter: (ids: Set<number>, ticked?: number) => void;
   onSelect: (id: number) => void;
   onEditTask: (task: Task) => void;
   onReassign: (task: Task, assignee: string) => void;
@@ -130,15 +108,13 @@ export default function WorkOverview({
     for (const p of visible) {
       for (const task of p.tasks) {
         if (!showDone && task.status === "done") continue;
-        entries.push({ task, project: p, seg: segOf(task, today) });
+        entries.push({ task, project: p, seg: taskState(task, today) });
       }
     }
 
-    const projectSegs: Seg[] = PROJECT_STATUSES.map((s) => ({
-      key: s,
-      labelKey: `status_${s}` as StrKey,
-      color: PROJECT_COLORS[s],
-      count: visible.filter((p) => p.status === s).length,
+    const projectSegs: Seg[] = SEGMENTS.map((s) => ({
+      ...s,
+      count: visible.filter((p) => projectState(p, today) === s.key).length,
     }));
     // The overview counts every task once; the group rows below can count a
     // task twice when it carries two assignees.
@@ -172,7 +148,7 @@ export default function WorkOverview({
       } else {
         bucket(String(e.project.id), () => ({
           label: e.project.name,
-          dotColor: seriesVar(e.project.color_slot),
+          dotColor: stateVar(projectState(e.project, today)),
         })).entries.push(e);
       }
     }
@@ -262,7 +238,7 @@ export default function WorkOverview({
           <span key={s.key} className="flex items-center gap-1.5">
             <span
               className="inline-block h-2 w-2 rounded-full"
-              style={{ background: s.color, opacity: s.count ? 1 : 0.35 }}
+              style={{ background: s.color }}
               aria-hidden
             />
             {t(s.labelKey)}{" "}
@@ -308,7 +284,7 @@ export default function WorkOverview({
   }
 
   return (
-    <section className="card p-4" aria-label={t("overviewTitle")}>
+    <section className="card min-w-0 p-4" aria-label={t("overviewTitle")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="text-sm font-semibold">{t("overviewTitle")}</h2>
@@ -553,29 +529,32 @@ export default function WorkOverview({
 
       {/* WCAG table twin */}
       {rows.length > 0 && (
-        <table className="sr-only">
-          <caption>{t("overviewTitle")}</caption>
-          <thead>
-            <tr>
-              <th>{groupBy === "person" ? t("assignee") : t("statProjects")}</th>
-              {SEGMENTS.map((s) => (
-                <th key={s.key}>{t(s.labelKey)}</th>
-              ))}
-              <th>{t("tasks")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key}>
-                <td>{row.muted ? t("unassigned") : row.label}</td>
+        <div className="sr-only">
+          {/* A table ignores the 1px the class asks for, so its wrapper hides it. */}
+          <table>
+            <caption>{t("overviewTitle")}</caption>
+            <thead>
+              <tr>
+                <th>{groupBy === "person" ? t("assignee") : t("statProjects")}</th>
                 {SEGMENTS.map((s) => (
-                  <td key={s.key}>{row.counts[s.key]}</td>
+                  <th key={s.key}>{t(s.labelKey)}</th>
                 ))}
-                <td>{row.total}</td>
+                <th>{t("tasks")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key}>
+                  <td>{row.muted ? t("unassigned") : row.label}</td>
+                  {SEGMENTS.map((s) => (
+                    <td key={s.key}>{row.counts[s.key]}</td>
+                  ))}
+                  <td>{row.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

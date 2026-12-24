@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { Project, TaskCategory } from "@/lib/types";
+import { todayStr } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
+import { projectState, stateVar } from "@/lib/workState";
 import {
   buildPdf,
   buildXlsx,
@@ -10,10 +12,6 @@ import {
   exportFileName,
   type ExportAudience,
 } from "@/lib/exportGantt";
-
-function seriesVar(slot: number) {
-  return `var(--series-${((slot % 8) + 8) % 8})`;
-}
 
 // Picks which projects go into a Gantt export and in which format. Starts with
 // the project open on the dashboard if there is one, otherwise with all of them.
@@ -125,10 +123,7 @@ export default function ExportModal({
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-sm"
                   style={{
-                    background:
-                      p.status === "done"
-                        ? "var(--baseline)"
-                        : seriesVar(p.color_slot),
+                    background: stateVar(projectState(p, todayStr())),
                   }}
                   aria-hidden
                 />

@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Project, Task } from "@/lib/types";
+import type { Milestone, Project, Task } from "@/lib/types";
 import { fmtShortDate, shiftDate, todayStr } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
 import { PANEL_IDS } from "./StatTiles";
 import { linkedTaskIds } from "@/lib/linked";
-import { seriesVar } from "@/lib/workItems";
+import { itemState, stateVar } from "@/lib/workState";
 import ProjectFilter from "./ProjectFilter";
 
 const HORIZON_DAYS = 42;
@@ -20,6 +20,7 @@ type Item = {
   project: Project;
   overdue: boolean;
   task?: Task;
+  milestone?: Milestone;
 };
 
 export function KindMark({ kind, color }: { kind: Item["kind"]; color: string }) {
@@ -51,7 +52,7 @@ export default function Deadlines({
 }: {
   projects: Project[];
   filterIds: Set<number>;
-  onFilter: (ids: Set<number>) => void;
+  onFilter: (ids: Set<number>, ticked?: number) => void;
   onSelect: (id: number) => void;
   onEditTask: (task: Task) => void;
 }) {
@@ -73,6 +74,7 @@ export default function Deadlines({
             date: m.due_date,
             project: p,
             overdue: m.due_date < today,
+            milestone: m,
           });
         }
       }
@@ -120,7 +122,7 @@ export default function Deadlines({
   const hidden = all.length - shown.length;
 
   function row(item: Item) {
-    const color = seriesVar(item.project.color_slot);
+    const color = stateVar(itemState(item, today));
     return (
       <li key={item.key}>
         <button
@@ -156,9 +158,9 @@ export default function Deadlines({
   }
 
   return (
-    <section id={PANEL_IDS.deadlines} className="card scroll-mt-4 p-4" aria-label={t("deadlinesTitle")}>
+    <section id={PANEL_IDS.deadlines} className="card min-w-0 scroll-mt-4 p-4" aria-label={t("deadlinesTitle")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold">{t("deadlinesTitle")}</h2>
           <ProjectFilter
             projects={projects}
@@ -167,7 +169,7 @@ export default function Deadlines({
             onChange={onFilter}
           />
         </div>
-        <div className="flex items-center gap-4 text-xs text-ink-2">
+        <div className="flex flex-wrap items-center gap-x-4 text-xs text-ink-2">
           <span className="flex items-center gap-1.5">
             <KindMark kind="milestone" color="var(--text-muted)" />
             {t("typeMilestone")}

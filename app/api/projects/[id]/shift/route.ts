@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query, transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { projectExists, syncDeliverablesFromTasks } from "@/lib/queries";
 
 type Params = { params: Promise<{ id: string }> };
@@ -10,7 +11,7 @@ const shifted = (column: string) =>
 // Move a whole project along the calendar by { days }. Open tasks and
 // deliverables travel with it; finished ones keep the dates they really
 // happened on. All-or-nothing, so a project is never left half moved.
-export async function POST(req: Request, { params }: Params) {
+async function create(req: Request, { params }: Params) {
   const id = Number((await params).id);
   if (!(await projectExists(id))) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -45,3 +46,5 @@ export async function POST(req: Request, { params }: Params) {
   await syncDeliverablesFromTasks(open.map((row) => row.id));
   return NextResponse.json({ ok: true });
 }
+
+export const POST = recorded(create);

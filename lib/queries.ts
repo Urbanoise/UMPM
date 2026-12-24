@@ -1,4 +1,4 @@
-import { query, queryOne } from "./db";
+import { query, queryOne, transaction } from "./db";
 import { TASK_STATUSES, categoryIdOf } from "./types";
 import type { Milestone, Project, Task } from "./types";
 
@@ -109,6 +109,24 @@ export async function linkSameNamed(projectId: number, name?: string) {
       WHERE milestones.id = pair.milestone_id`,
     [projectId, name ?? null]
   );
+}
+
+/** Makes a project's current dates its plan, so nothing in it counts as slipped. */
+export async function acceptDatesAsPlan(projectId: number) {
+  await transaction([
+    {
+      text: "UPDATE projects SET planned_end = end_date WHERE id = $1",
+      params: [projectId],
+    },
+    {
+      text: "UPDATE tasks SET planned_end = end_date WHERE project_id = $1",
+      params: [projectId],
+    },
+    {
+      text: "UPDATE milestones SET planned_end = due_date WHERE project_id = $1",
+      params: [projectId],
+    },
+  ]);
 }
 
 /**

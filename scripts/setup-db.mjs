@@ -151,6 +151,61 @@ await sql`
     FROM tasks t
    WHERE n.kind = 'assigned' AND n.dates IS NULL AND n.item = 't' || t.id
 `;
+// The end date each row was first given, so that a moved deadline shows how far it
+// slipped. A trigger fills it in, so no route has to remember to. Rows from before
+// the column count as on plan.
+for (const table of ["projects", "tasks", "milestones"]) {
+  const due = table === "milestones" ? "due_date" : "end_date";
+  await sql.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS planned_end TEXT`);
+  await sql.query(
+    `UPDATE ${table} SET planned_end = ${due} WHERE planned_end IS NULL AND ${due} IS NOT NULL`
+  );
+}
+await sql`
+  CREATE OR REPLACE FUNCTION keep_planned_end() RETURNS trigger AS $$
+  BEGIN
+    IF NEW.planned_end IS NULL THEN
+      NEW.planned_end := to_jsonb(NEW) ->> TG_ARGV[0];
+    END IF;
+    RETURN NEW;
+  END
+  $$ LANGUAGE plpgsql
+`;
+for (const table of ["projects", "tasks", "milestones"]) {
+  const due = table === "milestones" ? "due_date" : "end_date";
+  await sql.query(
+    `CREATE OR REPLACE TRIGGER keep_planned_end BEFORE INSERT OR UPDATE ON ${table}
+       FOR EACH ROW EXECUTE FUNCTION keep_planned_end('${due}')`
+  );
+}
+// Who changed what (lib/history.ts). No foreign key: the record outlives the row.
+await sql`
+  CREATE TABLE IF NOT EXISTS history (
+    id           SERIAL PRIMARY KEY,
+    at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor        TEXT NOT NULL,
+    project_id   INTEGER NOT NULL,
+    project_name TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    item_id      INTEGER NOT NULL,
+    item_name    TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    changes      JSONB NOT NULL DEFAULT '{}'
+  )
+`;
+await sql`CREATE INDEX IF NOT EXISTS history_project ON history (project_id, id)`;
+// What was agreed about a project at a Monday meeting; `week` is that Monday.
+await sql`
+  CREATE TABLE IF NOT EXISTS meeting_notes (
+    id         SERIAL PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    week       TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    author     TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (project_id, week)
+  )
+`;
 console.log("schema ready");
 
 if (process.argv.includes("--seed")) {

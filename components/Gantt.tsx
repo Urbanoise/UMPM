@@ -9,13 +9,21 @@ import {
 } from "react";
 import { deliverableOf } from "@/lib/linked";
 import type { Milestone, Project, Task, TaskCategory } from "@/lib/types";
-import { isStarted, statusLabel } from "@/lib/taskStatus";
+import { statusLabel } from "@/lib/taskStatus";
 import { fmtDate, parseDate, todayStr, shiftDate } from "@/lib/dates";
+import { slipDays } from "@/lib/slip";
 import {
   shiftedProject,
   withDeliverableDate,
   withTaskChange,
+  tasksByDueDate,
 } from "@/lib/workItems";
+import {
+  deliverableState,
+  projectState,
+  stateVar,
+  taskState,
+} from "@/lib/workState";
 import { useCanEdit } from "@/lib/access";
 import { useLang } from "@/lib/i18n";
 import { fit } from "@/lib/exportGantt";
@@ -36,10 +44,6 @@ const DAY = 86_400_000;
 const RESIZE_KEY_STEP = 8; // px per arrow key press on a column divider
 
 type Tip = { x: number; y: number; body: ReactNode };
-
-function seriesVar(slot: number) {
-  return `var(--series-${((slot % 8) + 8) % 8})`;
-}
 
 function truncate(s: string, n: number) {
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
@@ -157,7 +161,7 @@ export default function Gantt({
   );
   const [, setFontEpoch] = useState(0);
   const today = todayStr();
-  const todayMs = parseDate(today).getTime();
+  const todayMs = parseDate(todayStr()).getTime();
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -220,9 +224,12 @@ export default function Gantt({
     let yTop = TOP;
     for (const source of projects) {
       const p = withBarDrag(source, bar);
+      // Ordered by the saved dates, so rows hold still while a bar is dragged.
       const tasks =
         p.id === selectedId
-          ? p.tasks.filter((task) => task.start_date || task.end_date)
+          ? tasksByDueDate(source.tasks)
+              .map((task) => p.tasks.find((x) => x.id === task.id)!)
+              .filter((task) => task.start_date || task.end_date)
           : [];
       const deliverables =
         p.id === selectedId
@@ -459,6 +466,7 @@ export default function Gantt({
             </span>
           )}
         </div>
+        {plannedLine(p, p.planned_end, p.end_date)}
         <div className="text-ink-2">{t(`status_${p.status}`)}</div>
         {p.responsible && <div className="text-ink-2">{p.responsible}</div>}
         {total > 0 && (
@@ -485,6 +493,7 @@ export default function Gantt({
           {" · "}
           {truncate(p.name, 24)}
         </div>
+        {plannedLine(p, m.planned_end, m.due_date)}
         <div
           className={overdue ? "font-medium text-[var(--status-critical)]" : "text-ink-2"}
         >
@@ -519,6 +528,7 @@ export default function Gantt({
           {" · "}
           {truncate(p.name, 24)}
         </div>
+        {plannedLine(p, task.planned_end, task.end_date)}
         <div
           className={overdue ? "font-medium text-[var(--status-critical)]" : "text-ink-2"}
         >
@@ -529,9 +539,52 @@ export default function Gantt({
     );
   }
 
-  // The ring keeps a finished diamond readable on a bar of its own colour.
-  function diamond(m: Milestone, color: string) {
-    const overdue = !m.done && m.due_date < today;
+  // Where a deadline that has moved was first set: a dashed mark, joined to the
+  // date it has now.
+  function plannedMark(
+    p: Project,
+    planned: string | null | undefined,
+    current: string | null,
+    y: number,
+    size: number
+  ) {
+    if (p.tentative || !planned || slipDays(planned, current) === 0) return null;
+    const was = parseDate(planned).getTime();
+    if (was < t0 || was > t1) return null;
+    const below = y + size / 2;
+    return (
+      <g
+        pointerEvents="none"
+        stroke="var(--text-secondary)"
+        strokeWidth={1.5}
+        strokeDasharray="2 2"
+      >
+        <line x1={x(was)} x2={x(was)} y1={y - size / 2} y2={below} />
+        <line
+          x1={x(was)}
+          x2={x(parseDate(current!).getTime())}
+          y1={below}
+          y2={below}
+        />
+      </g>
+    );
+  }
+
+  function plannedLine(
+    p: Project,
+    planned: string | null | undefined,
+    current: string | null
+  ) {
+    if (p.tentative || slipDays(planned, current) === 0) return null;
+    return (
+      <div className="text-ink-2">
+        {t("plannedWas", { date: fmtDate(planned, locale) })}
+      </div>
+    );
+  }
+
+  // The ring keeps a diamond readable on a bar of its own colour.
+  function diamond(p: Project, m: Milestone) {
     return (
       <>
         <rect
@@ -544,16 +597,13 @@ export default function Gantt({
           fill="var(--surface-1)"
         />
         <rect
-          x={-5.5}
-          y={-5.5}
-          width={11}
-          height={11}
+          x={-6}
+          y={-6}
+          width={12}
+          height={12}
           rx={1.5}
           transform="rotate(45)"
-          fill={m.done ? color : "var(--surface-1)"}
-          stroke={overdue ? "var(--status-critical)" : color}
-          strokeWidth={2}
-          paintOrder="stroke"
+          fill={stateVar(deliverableState(p, m, today))}
         />
       </>
     );
@@ -695,14 +745,8 @@ export default function Gantt({
             parseDate(p.end_date).getTime(),
             start + DAY / 2
           );
-          const solidUntil =
-            p.status === "done"
-              ? end
-              : Math.min(Math.max(todayMs, start), end);
-          // Finished projects drop their series colour for a neutral grey so
-          // they recede behind the work that is still live.
           const finished = p.status === "done";
-          const color = finished ? "var(--baseline)" : seriesVar(p.color_slot);
+          const color = stateVar(projectState(p, today));
           const selected = p.id === selectedId;
           // An unconfirmed start date is moot once the project is finished.
           const tentative = !finished && p.tentative === 1;
@@ -758,7 +802,7 @@ export default function Gantt({
                 {fmtDate(p.end_date, locale)}
               </text>
 
-              {/* full span, de-emphasised (remaining time) */}
+              {/* one colour over the whole span: the state, not the time gone */}
               <rect
                 x={x(start)}
                 y={yMid - BAR_H / 2}
@@ -766,9 +810,9 @@ export default function Gantt({
                 height={BAR_H}
                 rx={4}
                 fill={color}
-                opacity={tentative ? 0.16 : 0.32}
+                opacity={tentative ? 0.3 : 1}
               />
-              {tentative ? (
+              {tentative && (
                 <>
                   {/* provisional outline — start date not yet confirmed */}
                   <rect
@@ -793,19 +837,9 @@ export default function Gantt({
                     ?
                   </text>
                 </>
-              ) : (
-                /* elapsed portion, solid */
-                solidUntil > start && (
-                  <rect
-                    x={x(start)}
-                    y={yMid - BAR_H / 2}
-                    width={Math.max(x(solidUntil) - x(start), 2)}
-                    height={BAR_H}
-                    rx={4}
-                    fill={color}
-                  />
-                )
               )}
+
+              {plannedMark(p, p.planned_end, p.end_date, yMid, BAR_H + 8)}
 
               {/* row hit target */}
               <rect
@@ -869,7 +903,7 @@ export default function Gantt({
                 const mx = x(parseDate(m.due_date).getTime());
                 return (
                   <g key={m.id} transform={`translate(${mx}, ${yMid})`}>
-                    {diamond(m, color)}
+                    {diamond(p, m)}
                     {diamondHandle(p, m, true)}
                   </g>
                 );
@@ -890,11 +924,6 @@ export default function Gantt({
                 const overdue =
                   !done && task.end_date !== null && task.end_date < today;
                 const deliverable = deliverableOf(p, task);
-                const tSolidUntil = done
-                  ? te
-                  : isStarted(task.status)
-                    ? Math.min(Math.max(todayMs, ts), te)
-                    : ts;
                 return (
                   <g key={`task-${task.id}`}>
                     <text
@@ -927,31 +956,8 @@ export default function Gantt({
                       width={Math.max(x(te) - x(ts), 3)}
                       height={TASK_BAR_H}
                       rx={3}
-                      fill={color}
-                      opacity={0.28}
+                      fill={stateVar(taskState(task, today))}
                     />
-                    {tSolidUntil > ts && (
-                      <rect
-                        x={x(ts)}
-                        y={tMid - TASK_BAR_H / 2}
-                        width={Math.max(x(tSolidUntil) - x(ts), 2)}
-                        height={TASK_BAR_H}
-                        rx={3}
-                        fill={color}
-                      />
-                    )}
-                    {overdue && (
-                      <rect
-                        x={x(ts)}
-                        y={tMid - TASK_BAR_H / 2}
-                        width={Math.max(x(te) - x(ts), 3)}
-                        height={TASK_BAR_H}
-                        rx={3}
-                        fill="transparent"
-                        stroke="var(--status-critical)"
-                        strokeWidth={1.5}
-                      />
-                    )}
                     <rect
                       x={0}
                       y={rowTop}
@@ -978,13 +984,14 @@ export default function Gantt({
                       onFocus={(e) => showTip(e, taskTip(p, task))}
                       onBlur={() => setTip(null)}
                     />
+                    {plannedMark(p, task.planned_end, task.end_date, tMid, TASK_BAR_H + 8)}
                     {/* no handle: it would cover the bar's end, which resizes */}
                     {deliverable && (
                       <g
                         transform={`translate(${x(parseDate(deliverable.due_date).getTime())}, ${tMid})`}
                         pointerEvents="none"
                       >
-                        {diamond(deliverable, color)}
+                        {diamond(p, deliverable)}
                       </g>
                     )}
                   </g>
@@ -1035,10 +1042,11 @@ export default function Gantt({
                       onFocus={(e) => showTip(e, milestoneTip(p, m))}
                       onBlur={() => setTip(null)}
                     />
+                    {plannedMark(p, m.planned_end, m.due_date, tMid, TASK_BAR_H + 8)}
                     <g
                       transform={`translate(${x(parseDate(m.due_date).getTime())}, ${tMid})`}
                     >
-                      {diamond(m, color)}
+                      {diamond(p, m)}
                       {diamondHandle(p, m, false)}
                     </g>
                   </g>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { queryOne, transaction } from "@/lib/db";
+import { recorded } from "@/lib/history";
 import { linkSameNamed, nextProjectPlacement } from "@/lib/queries";
 import { PROJECT_STATUSES, TASK_STATUSES } from "@/lib/types";
 
@@ -35,7 +36,7 @@ const Body = z.object({
     .default([]),
 });
 
-export async function POST(req: Request) {
+async function create(req: Request) {
   let body: unknown;
   try {
     body = await req.json();
@@ -112,3 +113,5 @@ export async function POST(req: Request) {
     { status: 201 }
   );
 }
+
+export const POST = recorded(create);

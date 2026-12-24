@@ -188,7 +188,8 @@ const escapeHtml = (s: string) =>
 
 function dashboardUrl(): string | null {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  return process.env.APP_URL || (host ? `https://${host}` : null);
+  const url = process.env.APP_URL || (host ? `https://${host}` : null);
+  return url && url.replace(/\/+$/, "");
 }
 
 function deadlineText(notice: Notice, today: string) {
@@ -239,6 +240,12 @@ function renderMail(person: Person, items: Notice[], today: string) {
 
   const cell =
     'style="padding:8px 12px;border-bottom:1px solid #e5e5e5;vertical-align:top"';
+  const url = dashboardUrl();
+  // Items are "t<id>", and the dashboard opens the task named in its address.
+  const titleOf = (n: Notice) =>
+    url
+      ? `<a href="${escapeHtml(url)}/?task=${n.item.slice(1)}" style="color:#222">${escapeHtml(n.title)}</a>`
+      : escapeHtml(n.title);
   const section = (intro: string, list: Notice[]) => {
     if (list.length === 0) return "";
     const rows = list
@@ -253,7 +260,7 @@ function renderMail(person: Person, items: Notice[], today: string) {
         const when = deadlineText(n, today);
         const now = told && n.start ? `${fmtDate(n.start, "ka-GE")} – ${when}` : when;
         return `<tr>
-        <td ${cell}><strong>${escapeHtml(n.title)}</strong>${note}</td>
+        <td ${cell}><strong>${titleOf(n)}</strong>${note}</td>
         <td ${cell}>${escapeHtml(now)}${was}</td>
       </tr>`;
       })
@@ -261,7 +268,6 @@ function renderMail(person: Person, items: Notice[], today: string) {
     return `<p>${escapeHtml(intro)}</p>
     <table style="border-collapse:collapse;width:100%;max-width:640px">${rows}</table>`;
   };
-  const url = dashboardUrl();
   const link = url
     ? `<p><a href="${escapeHtml(url)}" style="color:#db4536">გახსენი დაფა / Open the dashboard</a></p>`
     : "";

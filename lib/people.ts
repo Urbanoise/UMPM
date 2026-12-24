@@ -1,3 +1,4 @@
+import { nameKey } from "./assignees";
 import { query } from "./db";
 
 // The staff directory, loaded into `people` from Emails.xlsx by
@@ -10,11 +11,6 @@ export interface Person {
   full_name_en: string;
   email: string;
 }
-
-// Assignees are free text, and the same person appears as both ნიკოლოზ and
-// ნიკოლოზი: the Georgian nominative ending is dropped before comparing.
-const nameKey = (name: string) =>
-  name.trim().toLowerCase().replace(/ი$/, "");
 
 export async function loadPeople(): Promise<Person[]> {
   return query<Person>(

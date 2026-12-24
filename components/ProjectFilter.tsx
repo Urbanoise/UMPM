@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Project } from "@/lib/types";
+import { todayStr } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
+import { projectState, stateVar } from "@/lib/workState";
 
 /**
  * The multi-select project filter shared by the timeline, the two overview
@@ -21,7 +23,8 @@ export default function ProjectFilter({
   projects: Project[];
   relevant: Set<number>;
   value: Set<number>;
-  onChange: (ids: Set<number>) => void;
+  /** `ticked` is the one project just ticked, if that is what changed. */
+  onChange: (ids: Set<number>, ticked?: number) => void;
 }) {
   const { t } = useLang();
   const [open, setOpen] = useState(false);
@@ -52,7 +55,7 @@ export default function ProjectFilter({
     const next = new Set(value);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    onChange(next);
+    onChange(next, next.has(id) ? id : undefined);
   }
 
   // Every unfinished project, not only the ones this panel lists, because the
@@ -118,7 +121,7 @@ export default function ProjectFilter({
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-sm"
                 style={{
-                  background: `var(--series-${((p.color_slot % 8) + 8) % 8})`,
+                  background: stateVar(projectState(p, todayStr())),
                 }}
                 aria-hidden
               />

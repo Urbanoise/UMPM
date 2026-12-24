@@ -158,6 +158,7 @@ const STRINGS = {
   groupBy: { ka: "დაჯგუფება", en: "Group by" },
   showCompleted: { ka: "დასრულებულების ჩვენება", en: "Show completed" },
   allProjects: { ka: "ყველა პროექტი", en: "All projects" },
+  selectAllActive: { ka: "ყველა აქტიურის მონიშვნა", en: "Select all active" },
   filterByProject: { ka: "პროექტის ფილტრი", en: "Filter by project" },
   nProjects: { ka: "{n} პროექტი", en: "{n} projects" },
   showPastProjects: {

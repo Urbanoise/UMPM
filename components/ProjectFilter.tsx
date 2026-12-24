@@ -55,6 +55,21 @@ export default function ProjectFilter({
     onChange(next);
   }
 
+  // Every unfinished project, not only the ones this panel lists, because the
+  // other panels share the filter.
+  const active = projects.filter((p) => p.status !== "done");
+  const activePicked = active.filter((p) => value.has(p.id)).length;
+  const allActive = active.length > 0 && activePicked === active.length;
+
+  function toggleActive() {
+    const next = new Set(value);
+    for (const p of active) {
+      if (allActive) next.delete(p.id);
+      else next.add(p.id);
+    }
+    onChange(next);
+  }
+
   const label =
     value.size === 0
       ? t("allProjects")
@@ -77,6 +92,19 @@ export default function ProjectFilter({
       </button>
       {open && (
         <div className="absolute left-0 top-full z-10 mt-1 max-h-72 w-max min-w-full max-w-80 overflow-auto rounded-lg border border-edge bg-surface py-1 shadow-lg">
+          {active.length > 0 && (
+            <label className="mb-1 flex cursor-pointer items-center gap-2 border-b border-edge px-3 py-1.5 text-sm font-medium hover:bg-[var(--gridline)]/60">
+              <input
+                type="checkbox"
+                checked={allActive}
+                ref={(el) => {
+                  if (el) el.indeterminate = activePicked > 0 && !allActive;
+                }}
+                onChange={toggleActive}
+              />
+              {t("selectAllActive")}
+            </label>
+          )}
           {options.map((p) => (
             <label
               key={p.id}

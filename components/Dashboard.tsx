@@ -591,6 +591,18 @@ export default function Dashboard() {
       ),
     [projects, filterPicked]
   );
+  // An open project panel follows the filter: to the project just ticked, or to one
+  // still ticked when its own is unticked. Clearing the filter leaves it as it is,
+  // and a closed panel stays closed.
+  function changeFilter(ids: Set<number>) {
+    setFilterPicked(ids);
+    const added = [...ids].filter((id) => !picked.has(id));
+    setSelectedId((cur) => {
+      if (cur === null || ids.size === 0) return cur;
+      if (added.length === 1) return added[0];
+      return ids.has(cur) ? cur : [...ids][0];
+    });
+  }
   // Unlike the timeline, the tiles ignore "show past": it only decides what the
   // chart draws, and their overdue and deliverable counts cover finished projects.
   const tileProjects = useMemo(
@@ -734,7 +746,7 @@ export default function Dashboard() {
                 projects={projects}
                 relevant={timelineRelevant}
                 value={picked}
-                onChange={setFilterPicked}
+                onChange={changeFilter}
               />
               {hasPast && (
                 <label className="flex w-fit cursor-pointer items-center gap-2 text-[16px] text-ink-2">
@@ -827,7 +839,7 @@ export default function Dashboard() {
             <WorkOverview
               projects={projects}
               filterIds={picked}
-              onFilter={setFilterPicked}
+              onFilter={changeFilter}
               onSelect={(id) => setSelectedId(id)}
               onEditTask={setEditTask}
               onReassign={reassignTask}
@@ -835,7 +847,7 @@ export default function Dashboard() {
             <Deadlines
               projects={projects}
               filterIds={picked}
-              onFilter={setFilterPicked}
+              onFilter={changeFilter}
               onSelect={(id) => setSelectedId(id)}
               onEditTask={setEditTask}
             />
@@ -847,7 +859,7 @@ export default function Dashboard() {
           <CalendarView
             projects={projects}
             filterIds={picked}
-            onFilter={setFilterPicked}
+            onFilter={changeFilter}
             onSelect={openProject}
             onEditTask={setEditTask}
             onMoveTask={moveTaskDeadline}

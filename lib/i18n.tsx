@@ -450,6 +450,60 @@ const STRINGS = {
   },
   keepAssignees: { ka: "შემსრულებლების შენარჩუნება", en: "Keep assignees" },
 
+  calendarButton: { ka: "Google კალენდარი", en: "Google Calendar" },
+  calendarGoogleTitle: { ka: "ვადები Google კალენდარში", en: "Deadlines in Google Calendar" },
+  calendarHint: {
+    ka: "მხოლოდ პროექტის მენეჯერებისთვის: თითოეულს თავის კალენდარში უჩნდება მასზე მინიჭებული ღია თასქების ვადები და იმ პროექტების ჩასაბარებელი დოკუმენტები, რომლებზეც პასუხისმგებელია. ვადები მხოლოდ პორტალში იცვლება.",
+    en: "For project managers only: each gets, in their own calendar, the due dates of their own open tasks and the deliverables of projects they are responsible for. Dates change only in the portal.",
+  },
+  calendarConnectHint: {
+    ka: "მოსაწვევები თქვენი ანგარიშიდან გაიგზავნება. პორტალი მხოლოდ თავის შექმნილ კალენდარს ხედავს. თავიდან ვადები მხოლოდ თქვენთან გამოჩნდება.",
+    en: "The invitations come from your account. The portal sees only the calendar it creates. At first the deadlines appear only for you.",
+  },
+  calendarConnect: { ka: "Google-თან დაკავშირება", en: "Connect Google" },
+  calendarAccount: { ka: "ანგარიში: {email}", en: "Account: {email}" },
+  calendarCount: {
+    ka: "ვადები კალენდარში: {n}. ბოლო განახლება: {when}",
+    en: "Deadlines in the calendar: {n}. Last updated: {when}",
+  },
+  calendarMe: { ka: "ვადები მხოლოდ თქვენს კალენდარშია.", en: "Only the connected account gets deadlines." },
+  calendarAll: { ka: "ჩართულია მენეჯერებისთვის: {names}.", en: "On for the managers: {names}." },
+  calendarTurnOnAll: { ka: "მენეჯერებისთვის ჩართვა", en: "Turn on for managers" },
+  calendarOnlyMe: { ka: "მხოლოდ ჩემთვის", en: "Only for me" },
+  calendarSync: { ka: "განახლება", en: "Update now" },
+  calendarOff: { ka: "გათიშვა", en: "Disconnect" },
+  calendarConfirmAll: {
+    ka: "ვადები გამოჩნდება მხოლოდ ამ მენეჯერების კალენდრებში: {names}. ჩავრთოთ?",
+    en: "Deadlines will appear only in these managers' calendars: {names}. Turn it on?",
+  },
+  calendarConfirmMe: {
+    ka: "ვადები სხვა მენეჯერების კალენდრებიდან წაიშლება. გავაგრძელოთ?",
+    en: "Deadlines will be removed from the other managers' calendars. Continue?",
+  },
+  calendarConfirmOff: {
+    ka: "ვადები მენეჯერების კალენდრებიდან წაიშლება. გავთიშოთ?",
+    en: "Deadlines will be removed from the managers' calendars. Disconnect?",
+  },
+  calendarFailed: { ka: "ვერ შესრულდა. სცადეთ ხელახლა.", en: "That didn't work. Try again." },
+  calendarError: { ka: "ბოლო განახლება ვერ დასრულდა: {error}", en: "The last update failed: {error}" },
+  calendarAccess: {
+    ka: "Google-ზე წვდომა შეწყდა. დააკავშირეთ ხელახლა.",
+    en: "Google access has ended. Connect again.",
+  },
+  calendarLeftovers: {
+    ka: "გაითიშა, მაგრამ Google-ზე წვდომა აღარ გვქონდა. ძველი კალენდარი Google-ში ხელით წაშალეთ.",
+    en: "Disconnected, but Google access had already ended. Delete the old calendar in Google by hand.",
+  },
+  calendar_on: { ka: "კალენდარი დაკავშირებულია.", en: "Calendar connected." },
+  calendar_failed: { ka: "კალენდარი ვერ დაკავშირდა.", en: "The calendar could not be connected." },
+  calendar_account: {
+    ka: "აირჩიეთ იგივე ანგარიში, რომლითაც შესული ხართ.",
+    en: "Choose the same account you are signed in with.",
+  },
+  calendar_taken: {
+    ka: "უკვე დაკავშირებულია სხვა ანგარიში. ჯერ ის გათიშეთ.",
+    en: "Another account is already connected. Disconnect it first.",
+  },
   meetingTitle: { ka: "კვირის შეხვედრა", en: "Weekly meeting" },
   meetingWeek: { ka: "კვირის მიმოხილვა", en: "The week" },
   meetingWrap: { ka: "შეჯამება", en: "Wrap-up" },

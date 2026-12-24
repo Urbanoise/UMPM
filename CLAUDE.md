@@ -147,7 +147,8 @@ dates" or when a tentative start is confirmed. A tentative project shows no slip
 **Change history.** Any route that writes projects, tasks or milestones is exported
 through `recorded` (`lib/history.ts`), which compares the data before and after and
 stores who changed what. A new write route must do the same. It stores first names,
-never addresses, and `GET /api/history` and the meeting notes are the only reads guests are refused. A
+never addresses, and `GET /api/history`,
+the meeting notes and `GET /api/calendar` are the only reads guests are refused. A
 failure to record never fails the edit.
 
 **Links.** The dashboard keeps the open project, filter, view and open task in its
@@ -162,6 +163,14 @@ history and emails work unchanged. Notes are one row per project and Monday
 (`meeting_notes`), refused to guests like the history, and save themselves
 (`lib/useMeetingNotes.ts`): a save names the text it started from, and a 409 puts the
 colleague's text above rather than losing either.
+
+**Google calendars.** `lib/calendarSync.ts` keeps each project manager's (`PM_EMAILS`) due dates in
+their own Google calendar, never other staff's, one way: a manager's connected account owns a calendar the site made
+(scope `calendar.app.created`, nothing else is visible to it) and quietly invites
+the managers to its events. `recorded` runs it after every edit and the daily cron catches up. Like the
+emails it compares the current state with what was sent (`calendar_events`), so never
+sync from an individual edit. A linked deliverable and task are one event; on-hold and
+tentative projects have none. The token is stored sealed with `AUTH_SECRET`.
 
 **Attention.** `lib/attention.ts` decides what needs action. That panel
 ignores the project filter on purpose: it sits above the Gantt, which would jump on

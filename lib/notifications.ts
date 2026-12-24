@@ -186,7 +186,7 @@ const HTML_ESCAPES: Record<string, string> = {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 
-function dashboardUrl(): string | null {
+export function dashboardUrl(): string | null {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   const url = process.env.APP_URL || (host ? `https://${host}` : null);
   return url && url.replace(/\/+$/, "");

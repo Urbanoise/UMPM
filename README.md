@@ -123,5 +123,16 @@ only they can change anything or send email.
 3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET` and `PM_EMAILS` in
    Vercel, and in `.env.local` to sign in locally. Without them the site is read-only.
 
+## Deadlines in Google Calendar
+
+Each project manager's open due dates can appear in their own Google calendar; other
+staff are never invited. It uses the same Google project as the sign-in:
+
+1. In Google Cloud Console, enable the **Google Calendar API** for that project.
+2. Run `npm run db:setup`, deploy, sign in, press **Google Calendar** and connect.
+3. Only the connected account gets deadlines until **Turn on for managers** is pressed.
+
+## Project managers
+
 To add or remove a project manager, edit `PM_EMAILS` in Vercel and redeploy. Real
 addresses never go in the repository, because it is public.

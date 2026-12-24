@@ -57,6 +57,7 @@ import Attention from "./Attention";
 import SearchBox from "./SearchBox";
 import HistoryModal from "./HistoryModal";
 import Meeting from "./Meeting";
+import CalendarModal from "./CalendarModal";
 import { LangToggle, ThemeToggle } from "./Toggles";
 import Logo from "./Logo";
 
@@ -140,7 +141,7 @@ export default function Dashboard() {
   const [outbox, setOutbox] = useState<Outbox | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [modal, setModal] = useState<
-    "closed" | "create" | "edit" | "contract" | "export" | "categories" | "outbox"
+    "closed" | "create" | "edit" | "contract" | "export" | "categories" | "outbox" | "calendar"
   >("closed");
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [historyOf, setHistoryOf] = useState<"all" | "project" | null>(null);
@@ -182,11 +183,19 @@ export default function Dashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const outcome = params.get("signin");
-    if (outcome) {
+    const calendar = (["on", "failed", "account", "taken"] as const).find(
+      (x) => x === params.get("calendar")
+    );
+    if (outcome || calendar) {
       params.delete("signin");
+      params.delete("calendar");
       window.history.replaceState(null, "", `/?${params}`);
     }
     loadSession().then(() => {
+      if (calendar) {
+        setUndoNotice(t(`calendar_${calendar}`));
+        setModal("calendar");
+      }
       if (!outcome) return;
       setUndoNotice(
         t(outcome === "denied" ? "signInDenied" : "signInFailed")
@@ -776,6 +785,11 @@ export default function Dashboard() {
               {t("historyButton")}
             </button>
           )}
+          {canEdit && (
+            <button className="btn" onClick={() => setModal("calendar")}>
+              {t("calendarButton")}
+            </button>
+          )}
           {canEdit && outbox && outbox.items.length > 0 && (
             <button className="btn" onClick={() => setModal("outbox")}>
               {t("outboxButton", { n: String(outbox.items.length) })}
@@ -1036,6 +1050,10 @@ export default function Dashboard() {
           }}
           onClose={() => setModal("closed")}
         />
+      )}
+
+      {modal === "calendar" && canEdit && (
+        <CalendarModal onClose={() => setModal("closed")} />
       )}
 
       {historyOf && (

@@ -206,6 +206,28 @@ await sql`
     UNIQUE (project_id, week)
   )
 `;
+// The Google account that puts deadlines in the managers' calendars (lib/calendarSync.ts).
+// One row at most. `token` is encrypted with AUTH_SECRET.
+await sql`
+  CREATE TABLE IF NOT EXISTS calendar_connection (
+    id           INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    email        TEXT NOT NULL,
+    token        TEXT NOT NULL,
+    calendar_id  TEXT,
+    managers     BOOLEAN NOT NULL DEFAULT false,
+    dirty        BOOLEAN NOT NULL DEFAULT false,
+    locked_until TIMESTAMPTZ NOT NULL DEFAULT now(),
+    synced_at    TIMESTAMPTZ,
+    error        TEXT
+  )
+`;
+await sql`
+  CREATE TABLE IF NOT EXISTS calendar_events (
+    item     TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL,
+    content  TEXT NOT NULL DEFAULT ''
+  )
+`;
 console.log("schema ready");
 
 if (process.argv.includes("--seed")) {

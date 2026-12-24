@@ -1,4 +1,6 @@
 import { cookies } from "next/headers";
+import { after } from "next/server";
+import { syncCalendar } from "./calendarSync";
 import { query } from "./db";
 import { loadPeople } from "./people";
 import { getAllProjects } from "./queries";
@@ -125,7 +127,8 @@ export async function saveHistory(entries: NewEntry[]) {
 /**
  * Wraps a route that writes projects, tasks or deliverables so that what it did is
  * recorded. It compares the data on both sides of the call, so the server's own
- * follow-up changes are caught too. History never fails the edit it describes.
+ * follow-up changes are caught too. History never fails the edit it describes. The
+ * calendars are brought up to date afterwards.
  */
 export function recorded<Rest extends unknown[]>(
   handler: (req: Request, ...rest: Rest) => Promise<Response>
@@ -140,6 +143,11 @@ export function recorded<Rest extends unknown[]>(
         console.error("history not recorded", err);
       }
     }
+    // Once the answer is out, so that no edit waits for Google.
+    if (res.ok)
+      after(() =>
+        syncCalendar().catch((err) => console.error("calendar not synced", err))
+      );
     return res;
   };
 }

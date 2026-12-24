@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { syncCalendar } from "@/lib/calendarSync";
 import { runDailyNotifications } from "@/lib/notifications";
 
 export const maxDuration = 60;
@@ -12,5 +13,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const dryRun = new URL(req.url).searchParams.get("dry") === "1";
-  return NextResponse.json({ dryRun, ...(await runDailyNotifications(dryRun)) });
+  const report = await runDailyNotifications(dryRun);
+  // Catches up on whatever failed after an edit; nothing to do on most days.
+  if (!dryRun)
+    await syncCalendar().catch((err) => console.error("calendar not synced", err));
+  return NextResponse.json({ dryRun, ...report });
 }

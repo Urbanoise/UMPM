@@ -91,9 +91,7 @@ export default function ContractUploadModal({
     const d = data as ContractDraft;
     setDraft(d);
     setName(d.name);
-    setDescription(
-      [d.description, d.contract_reference].filter(Boolean).join("\n")
-    );
+    setDescription(d.description ?? "");
     setStartDate(d.start_date);
     setEndDate(d.end_date);
     setResponsible(d.responsible ?? "");

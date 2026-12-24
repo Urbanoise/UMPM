@@ -47,7 +47,6 @@ export const ContractDraftSchema = z.object({
   responsible: z.string().nullable(),
   tentative: z.boolean(),
   signed_date: DATE.nullable(),
-  contract_reference: z.string().nullable(),
   deliverables: z.array(z.object({ name: z.string(), due_date: DATE })),
   tasks: z.array(
     z.object({
@@ -108,10 +107,19 @@ NAMES AND LANGUAGE
   portal's data.
 - "name" is the project name — short, how a colleague would refer to it (client
   or city plus the type of work), not the full legal title of the agreement.
-  Put the full title and contract number in "contract_reference".
+- "description" is normally null. Fill it only when the name leaves out something
+  a colleague needs, such as the client, and then in one line of a few words.
+  Never summarise the scope or repeat the title, tender number or CPV code.
 - "responsible" is the person named as project manager or team leader on the
   consultant's side, if the contract names one. Not the client's signatory.
   Null if nobody is named.
+
+MONEY
+- The dashboard is public. Disregard every monetary amount in the contract: its
+  total value, prices, fees, payment instalments, advances, guarantees and
+  penalties. Never put one in any field, including "description" and "notes",
+  and do not mention that you left it out.
+- Payment milestones may still be used to work out dates, without the amounts.
 
 HONESTY
 - "notes" is where you record every inference, ambiguity and assumption: dates

@@ -138,6 +138,11 @@ shares the production database. `MAIL_TEST_TO` sends everything to one inbox and
 records nothing. `db:setup` marks existing assignments as already notified when it
 creates the table, in one transaction, so switching mail on sends no backlog.
 
+**No contract values, brief descriptions.** Everything here is publicly readable, so a
+contract's value, prices, fees or payment amounts never go into any field, note, export
+or email. Project descriptions are usually empty, or one short line. The contract import
+prompt in `lib/contract.ts` states both rules.
+
 **Access.** Guests read everything without logging in; only project managers sign
 in, with Google, and there is one role. `proxy.ts` is the only enforcement: it
 refuses every request that isn't a GET or HEAD unless it carries a valid session, so

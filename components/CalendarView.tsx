@@ -63,10 +63,15 @@ export default function CalendarView({
   const monthIndex = Number(month.slice(5, 7)) - 1;
 
   const allSpans = useMemo(() => calendarSpans(projects), [projects]);
-  // Only projects with something to draw, so this panel's dropdown never offers
-  // a pick that empties every month.
+  // Only unfinished projects with something to draw, so this panel's dropdown stays
+  // short and never offers a pick that empties every month.
   const relevant = useMemo(
-    () => new Set(allSpans.map((s) => s.project.id)),
+    () =>
+      new Set(
+        allSpans
+          .filter((s) => s.project.status !== "done")
+          .map((s) => s.project.id)
+      ),
     [allSpans]
   );
   const spans = useMemo(

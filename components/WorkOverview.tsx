@@ -108,14 +108,12 @@ export default function WorkOverview({
   const [overKey, setOverKey] = useState<string | null>(null);
   const today = todayStr();
 
-  // The dropdown offers whatever the show-completed switch lets through; the
-  // project filter itself narrows only what the bars below count.
+  // The dropdown lists unfinished projects only, like the timeline's, even while
+  // the bars count completed work. A finished one ticked on the timeline still shows.
   const relevant = useMemo(
     () =>
-      new Set(
-        projects.filter((p) => showDone || p.status !== "done").map((p) => p.id)
-      ),
-    [projects, showDone]
+      new Set(projects.filter((p) => p.status !== "done").map((p) => p.id)),
+    [projects]
   );
 
   const { projectSegs, taskSegs, projectTotal, taskTotal, rows } = useMemo(() => {
